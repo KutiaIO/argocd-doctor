@@ -1,0 +1,118 @@
+package collect
+
+import (
+	"fmt"
+	"time"
+
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
+
+	"github.com/hmizael/argocd-doctor/internal/model"
+)
+
+type rawSource struct {
+	RepoURL        string `json:"repoURL"`
+	Path           string `json:"path"`
+	TargetRevision string `json:"targetRevision"`
+	Chart          string `json:"chart"`
+	Ref            string `json:"ref"`
+	Helm           *struct {
+		ValueFiles []string `json:"valueFiles"`
+	} `json:"helm"`
+}
+
+type rawResource struct {
+	Group string `json:"group"`
+	Kind  string `json:"kind"`
+	Name  string `json:"name"`
+}
+
+// rawApplication lists the only fields that are read. Helm parameters and
+// inline values can hold credentials, so they are left out on purpose.
+type rawApplication struct {
+	Spec struct {
+		Source         *rawSource     `json:"source"`
+		Sources        []rawSource    `json:"sources"`
+		SourceHydrator map[string]any `json:"sourceHydrator"`
+		SyncPolicy     *struct {
+			Automated *struct {
+				Enabled  *bool `json:"enabled"` // v3 only
+				SelfHeal *bool `json:"selfHeal"`
+			} `json:"automated"`
+		} `json:"syncPolicy"`
+	} `json:"spec"`
+	Status struct {
+		Resources      []rawResource `json:"resources"`
+		OperationState *struct {
+			FinishedAt string `json:"finishedAt"`
+			Operation  struct {
+				InitiatedBy struct {
+					Automated bool `json:"automated"`
+				} `json:"initiatedBy"`
+				Sync *struct {
+					AutoHealAttemptsCount int64         `json:"autoHealAttemptsCount"`
+					Resources             []rawResource `json:"resources"`
+				} `json:"sync"`
+			} `json:"operation"`
+		} `json:"operationState"`
+	} `json:"status"`
+}
+
+func parseApplication(u unstructured.Unstructured) (model.Application, error) {
+	var raw rawApplication
+	if err := runtime.DefaultUnstructuredConverter.FromUnstructured(u.Object, &raw); err != nil {
+		return model.Application{}, fmt.Errorf("%s/%s: %w", u.GetNamespace(), u.GetName(), err)
+	}
+	app := model.Application{
+		Namespace:     u.GetNamespace(),
+		Name:          u.GetName(),
+		GeneratePaths: u.GetAnnotations()[annotationGeneratePaths],
+		Hydrated:      raw.Spec.SourceHydrator != nil,
+	}
+	for _, o := range u.GetOwnerReferences() {
+		if o.Kind == "ApplicationSet" {
+			app.ApplicationSet = o.Name
+		}
+	}
+	sources := raw.Spec.Sources
+	if len(sources) == 0 && raw.Spec.Source != nil {
+		sources = []rawSource{*raw.Spec.Source}
+	}
+	for _, s := range sources {
+		src := model.Source{RepoURL: s.RepoURL, Path: s.Path, TargetRevision: s.TargetRevision, Chart: s.Chart, Ref: s.Ref}
+		if s.Helm != nil {
+			src.ValueFiles = s.Helm.ValueFiles
+		}
+		app.Sources = append(app.Sources, src)
+	}
+	if p := raw.Spec.SyncPolicy; p != nil && p.Automated != nil {
+		on := func(b *bool, unset bool) bool {
+			if b == nil {
+				return unset
+			}
+			return *b
+		}
+		app.SelfHeal = on(p.Automated.SelfHeal, false) && on(p.Automated.Enabled, true)
+	}
+	seen := map[model.GroupKind]bool{}
+	for _, r := range raw.Status.Resources {
+		gk := model.GroupKind{Group: r.Group, Kind: r.Kind}
+		if !seen[gk] {
+			seen[gk] = true
+			app.Managed = append(app.Managed, gk)
+		}
+	}
+	if op := raw.Status.OperationState; op != nil {
+		app.LastSync.Automated = op.Operation.InitiatedBy.Automated
+		app.LastSync.FinishedAt, _ = time.Parse(time.RFC3339, op.FinishedAt)
+		if s := op.Operation.Sync; s != nil {
+			app.LastSync.HealAttempts = int(s.AutoHealAttemptsCount)
+			for _, r := range s.Resources {
+				app.LastSync.Resources = append(app.LastSync.Resources, model.ResourceRef{
+					GroupKind: model.GroupKind{Group: r.Group, Kind: r.Kind}, Name: r.Name,
+				})
+			}
+		}
+	}
+	return app, nil
+}
