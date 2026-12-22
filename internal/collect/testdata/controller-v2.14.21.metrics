@@ -1,0 +1,44 @@
+# HELP argocd_app_info Information about application.
+# TYPE argocd_app_info gauge
+argocd_app_info{autosync_enabled="true",dest_namespace="demo",dest_server="https://kubernetes.default.svc",health_status="Healthy",name="app1",namespace="argocd",operation="",project="default",repo="git://172.18.0.1/mono",sync_status="Synced"} 1
+argocd_app_info{autosync_enabled="true",dest_namespace="demo",dest_server="https://kubernetes.default.svc",health_status="Healthy",name="app10",namespace="argocd",operation="",project="default",repo="git://172.18.0.1/mono",sync_status="Synced"} 1
+argocd_app_info{autosync_enabled="true",dest_namespace="demo",dest_server="https://kubernetes.default.svc",health_status="Healthy",name="app11",namespace="argocd",operation="",project="default",repo="git://172.18.0.1/mono",sync_status="Synced"} 1
+# HELP argocd_app_reconcile Application reconciliation performance in seconds.
+# TYPE argocd_app_reconcile histogram
+argocd_app_reconcile_bucket{dest_server="https://kubernetes.default.svc",namespace="argocd",le="0.25"} 50
+argocd_app_reconcile_bucket{dest_server="https://kubernetes.default.svc",namespace="argocd",le="0.5"} 63
+argocd_app_reconcile_bucket{dest_server="https://kubernetes.default.svc",namespace="argocd",le="1"} 76
+argocd_app_reconcile_bucket{dest_server="https://kubernetes.default.svc",namespace="argocd",le="2"} 79
+argocd_app_reconcile_bucket{dest_server="https://kubernetes.default.svc",namespace="argocd",le="4"} 81
+argocd_app_reconcile_bucket{dest_server="https://kubernetes.default.svc",namespace="argocd",le="8"} 85
+argocd_app_reconcile_bucket{dest_server="https://kubernetes.default.svc",namespace="argocd",le="16"} 89
+argocd_app_reconcile_bucket{dest_server="https://kubernetes.default.svc",namespace="argocd",le="+Inf"} 96
+argocd_app_reconcile_sum{dest_server="https://kubernetes.default.svc",namespace="argocd"} 240.93264685800003
+argocd_app_reconcile_count{dest_server="https://kubernetes.default.svc",namespace="argocd"} 96
+# HELP argocd_cluster_api_resource_objects Number of k8s resource objects in the cache.
+# TYPE argocd_cluster_api_resource_objects gauge
+argocd_cluster_api_resource_objects{server="https://kubernetes.default.svc"} 1666
+# HELP argocd_cluster_api_resources Number of monitored kubernetes API resources.
+# TYPE argocd_cluster_api_resources gauge
+argocd_cluster_api_resources{server="https://kubernetes.default.svc"} 58
+# HELP argocd_cluster_cache_age_seconds Cluster cache age in seconds.
+# TYPE argocd_cluster_cache_age_seconds gauge
+argocd_cluster_cache_age_seconds{server="https://kubernetes.default.svc"} 61
+# HELP argocd_cluster_connection_status The k8s cluster current connection status.
+# TYPE argocd_cluster_connection_status gauge
+argocd_cluster_connection_status{k8s_version="1.34",server="https://kubernetes.default.svc"} 1
+# HELP argocd_cluster_events_total Number of processes k8s resource events.
+# TYPE argocd_cluster_events_total counter
+argocd_cluster_events_total{group="",kind="ConfigMap",server="https://kubernetes.default.svc"} 55
+argocd_cluster_events_total{group="",kind="Endpoints",server="https://kubernetes.default.svc"} 6
+argocd_cluster_events_total{group="",kind="Node",server="https://kubernetes.default.svc"} 4
+argocd_cluster_events_total{group="",kind="Pod",server="https://kubernetes.default.svc"} 15
+argocd_cluster_events_total{group="apps",kind="Deployment",server="https://kubernetes.default.svc"} 3
+argocd_cluster_events_total{group="apps",kind="ReplicaSet",server="https://kubernetes.default.svc"} 5
+argocd_cluster_events_total{group="apps",kind="StatefulSet",server="https://kubernetes.default.svc"} 3
+argocd_cluster_events_total{group="argoproj.io",kind="Application",server="https://kubernetes.default.svc"} 61
+argocd_cluster_events_total{group="discovery.k8s.io",kind="EndpointSlice",server="https://kubernetes.default.svc"} 7
+argocd_cluster_events_total{group="example.com",kind="Widget",server="https://kubernetes.default.svc"} 440
+# HELP argocd_cluster_info Information about cluster.
+# TYPE argocd_cluster_info gauge
+argocd_cluster_info{k8s_version="1.34",server="https://kubernetes.default.svc"} 1

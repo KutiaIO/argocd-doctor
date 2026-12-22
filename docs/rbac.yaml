@@ -1,0 +1,45 @@
+# Minimum permissions for argocd-doctor. It never needs access to Secrets.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: argocd-doctor
+  namespace: argocd
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: argocd-doctor
+  namespace: argocd
+rules:
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [list]
+  - apiGroups: [""]
+    resources: [pods/log]
+    verbs: [get]
+  # Reads the metrics endpoints. Not needed with --prometheus-url.
+  - apiGroups: [""]
+    resources: [pods/proxy]
+    verbs: [get]
+  - apiGroups: [""]
+    resources: [configmaps]
+    resourceNames: [argocd-cm, argocd-cmd-params-cm]
+    verbs: [get]
+  # Use a ClusterRole for this rule if application.namespaces is set.
+  - apiGroups: [argoproj.io]
+    resources: [applications, applicationsets]
+    verbs: [list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: argocd-doctor
+  namespace: argocd
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: argocd-doctor
+subjects:
+  - kind: ServiceAccount
+    name: argocd-doctor
+    namespace: argocd

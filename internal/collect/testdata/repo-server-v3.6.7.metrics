@@ -1,0 +1,4 @@
+# HELP argocd_git_request_total Number of git requests performed by repo server
+# TYPE argocd_git_request_total counter
+argocd_git_request_total{repo="git://172.18.0.1/mono.git",request_type="fetch"} 1
+argocd_git_request_total{repo="git://172.18.0.1/mono.git",request_type="ls-remote"} 29

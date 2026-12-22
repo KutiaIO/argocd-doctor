@@ -1,0 +1,164 @@
+// Package rules holds the diagnostic rules. To add one, implement Rule in a new
+// file and add it to All.
+package rules
+
+import (
+	"fmt"
+	"math"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/hmizael/argocd-doctor/internal/model"
+)
+
+// Severity orders findings by how much they are likely to matter.
+type Severity string
+
+const (
+	High   Severity = "high"
+	Medium Severity = "medium"
+	Low    Severity = "low"
+)
+
+func (s Severity) rank() int { return map[Severity]int{High: 0, Medium: 1, Low: 2}[s] }
+
+// Finding is one diagnosed problem.
+type Finding struct {
+	Rule     string   `json:"rule" jsonschema:"ID of the rule that produced this finding"`
+	Severity Severity `json:"severity" jsonschema:"high, medium or low"`
+	Title    string   `json:"title"`
+	Evidence []string `json:"evidence" jsonschema:"measured facts that support the finding"`
+	Impact   string   `json:"impact" jsonschema:"estimated impact"`
+	Fix      string   `json:"fix" jsonschema:"what to change and why"`
+	YAML     string   `json:"yaml,omitempty" jsonschema:"suggested configuration; empty when no single setting fixes the problem"`
+	Risk     string   `json:"risk" jsonschema:"risk of applying the fix"`
+	Affected []string `json:"affected,omitempty" jsonschema:"affected objects"`
+}
+
+// Status says how a rule ended. A rule without the data it needs is skipped,
+// which is not the same as finding no problem.
+type Status string
+
+const (
+	OK       Status = "ok"
+	Problems Status = "problems"
+	Skipped  Status = "skipped"
+)
+
+// Result is the outcome of one rule.
+type Result struct {
+	ID       string    `json:"id"`
+	Name     string    `json:"name"`
+	Status   Status    `json:"status" jsonschema:"ok, problems, or skipped when data was missing"`
+	Reason   string    `json:"reason,omitempty" jsonschema:"why the rule was skipped"`
+	Notes    []string  `json:"notes,omitempty" jsonschema:"limits of this result"`
+	Findings []Finding `json:"findings,omitempty"`
+}
+
+func skipped(reason string) Result { return Result{Status: Skipped, Reason: reason} }
+
+// Rule evaluates a snapshot. It must not have side effects.
+type Rule interface {
+	ID() string
+	Name() string
+	Description() string
+	Evaluate(*model.Snapshot) Result
+}
+
+// All returns every rule, in the order they are reported.
+func All() []Rule {
+	return []Rule{NoisyResource{}, Monorepo{}, Outlier{}, SelfHealConflict{}, ShardImbalance{}}
+}
+
+// Run evaluates the rules and sorts the findings of each by severity.
+func Run(snap *model.Snapshot, rules []Rule) []Result {
+	out := make([]Result, 0, len(rules))
+	for _, r := range rules {
+		res := r.Evaluate(snap)
+		res.ID, res.Name = r.ID(), r.Name()
+		for i := range res.Findings {
+			res.Findings[i].Rule = r.ID()
+		}
+		sort.SliceStable(res.Findings, func(i, j int) bool {
+			return res.Findings[i].Severity.rank() < res.Findings[j].Severity.rank()
+		})
+		if res.Status == "" {
+			res.Status = OK
+			if len(res.Findings) > 0 {
+				res.Status = Problems
+			}
+		}
+		out = append(out, res)
+	}
+	return out
+}
+
+func median(values []float64) float64 {
+	if len(values) == 0 {
+		return 0
+	}
+	s := append([]float64(nil), values...)
+	sort.Float64s(s)
+	if n := len(s); n%2 == 0 {
+		return (s[n/2-1] + s[n/2]) / 2
+	}
+	return s[len(s)/2]
+}
+
+func number(v float64) string {
+	switch a := math.Abs(v); {
+	case a == math.Trunc(a), a >= 100:
+		return fmt.Sprintf("%.0f", v)
+	case a >= 1:
+		return fmt.Sprintf("%.1f", v)
+	default:
+		return fmt.Sprintf("%.2f", v)
+	}
+}
+
+func millis(ms float64) string {
+	if ms >= 1000 {
+		return fmt.Sprintf("%.1f s", ms/1000)
+	}
+	return fmt.Sprintf("%.0f ms", ms)
+}
+
+func duration(d time.Duration) string {
+	if d >= time.Minute {
+		s := d.Round(time.Minute).String()
+		return strings.TrimSuffix(strings.TrimSuffix(s, "0s"), "h0m") + map[bool]string{true: "h"}[strings.HasSuffix(s, "h0m0s")]
+	}
+	return d.Round(time.Second).String()
+}
+
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return fmt.Sprintf("%d %s", n, many)
+}
+
+func clusterName(s *model.Snapshot, server string) string {
+	if n := s.ClusterNames[server]; n != "" && n != server {
+		return fmt.Sprintf("%s (%s)", n, server)
+	}
+	return server
+}
+
+// customizationName is how a type is written in resource.customizations.* keys.
+func customizationName(gk model.GroupKind) string {
+	if gk.Group == "" {
+		return gk.Kind
+	}
+	return gk.Group + "_" + gk.Kind
+}
+
+func ignoreUpdatesTemplate(gk model.GroupKind) string {
+	return fmt.Sprintf(`# argocd-cm. Replace the path with the field that keeps changing.
+data:
+  resource.customizations.ignoreResourceUpdates.%s: |
+    jsonPointers:
+      - /REPLACE/WITH/FIELD
+`, customizationName(gk))
+}
