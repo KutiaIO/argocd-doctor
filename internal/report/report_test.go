@@ -44,6 +44,19 @@ func TestText(t *testing.T) {
 	}
 }
 
+func TestTextCountsFindings(t *testing.T) {
+	for n, want := range []string{"\n0 findings. ", "\n1 finding. ", "\n2 findings. "} {
+		r := &scan.Report{Rules: []rules.Result{{ID: "1", Status: rules.Problems, Findings: make([]rules.Finding, n)}}}
+		var b strings.Builder
+		if err := Text(&b, r, false); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(b.String(), want) {
+			t.Errorf("missing %q in:\n%s", want, b.String())
+		}
+	}
+}
+
 func TestMarkdown(t *testing.T) {
 	var b strings.Builder
 	if err := Markdown(&b, sample()); err != nil {

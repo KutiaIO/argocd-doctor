@@ -34,12 +34,16 @@ func statusText(res rules.Result) string {
 	case rules.Skipped:
 		return "SKIPPED"
 	case rules.Problems:
-		if len(res.Findings) == 1 {
-			return "1 finding"
-		}
-		return fmt.Sprintf("%d findings", len(res.Findings))
+		return countFindings(len(res.Findings))
 	}
 	return "no problem found"
+}
+
+func countFindings(n int) string {
+	if n == 1 {
+		return "1 finding"
+	}
+	return fmt.Sprintf("%d findings", n)
 }
 
 // clean removes control characters. Names and errors come from the cluster, and
@@ -112,7 +116,7 @@ func Text(w io.Writer, r *scan.Report, color bool) error {
 			}
 		}
 	}
-	p("\n%d findings. Nothing was changed: argocd-doctor only reads.", r.Findings())
+	p("\n%s. Nothing was changed: argocd-doctor only reads.", countFindings(r.Findings()))
 	_, err := io.WriteString(w, b.String())
 	return err
 }
