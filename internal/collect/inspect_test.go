@@ -224,3 +224,25 @@ status: {reconciledAt: x}
 		t.Errorf("got %s", got)
 	}
 }
+
+func TestDriftInAmounts(t *testing.T) {
+	workload := func(applied, live string) *unstructured.Unstructured {
+		return object(t, `
+metadata: {annotations: {kubectl.kubernetes.io/last-applied-configuration: '{"spec":{"containers":[{"resources":{"limits":`+applied+`}},{"resources":{"limits":{"cpu":"1000m"}}}]}}'}}
+spec: {containers: [{resources: {limits: `+live+`}}, {resources: {limits: {cpu: "1"}}}]}
+`)
+	}
+	for _, c := range []struct {
+		applied, live string
+		same          bool
+	}{
+		{`{"cpu":"1000m"}`, `{cpu: "1"}`, true},
+		{`{"cpu":0.5}`, `{cpu: 500m}`, true},
+		{`{"cpu":"1"}`, `{cpu: "2"}`, false},
+	} {
+		got := drift(workload(c.applied, c.live))
+		if len(got) != 1 || got[0].SameAmount != c.same {
+			t.Errorf("%s and %s: got %+v", c.applied, c.live, got)
+		}
+	}
+}

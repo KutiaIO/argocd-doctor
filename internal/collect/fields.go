@@ -2,12 +2,14 @@ package collect
 
 import (
 	"encoding/json"
+	"fmt"
 	"reflect"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
 
+	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
@@ -151,7 +153,51 @@ func drift(live *unstructured.Unstructured) []model.FieldChange {
 	if applied == nil {
 		return nil
 	}
-	return attribute(live, driftedFields(applied, live.Object))
+	var other, same []location
+	for _, f := range driftedFields(applied, live.Object) {
+		if sameAmount(applied, live.Object, f) {
+			same = append(same, f)
+		} else {
+			other = append(other, f)
+		}
+	}
+	out := attribute(live, other)
+	// Containers share one path, so a real difference in any of them wins.
+	different := map[string]bool{}
+	for _, c := range out {
+		different[c.Path.String()] = true
+	}
+	for _, c := range attribute(live, same) {
+		if !different[c.Path.String()] {
+			c.SameAmount = true
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// sameAmount tells whether two versions of a resource request or limit are the
+// same amount. The API server rewrites amounts, for example 1000m as 1.
+func sameAmount(applied, live any, field location) bool {
+	if len(field) < 3 || field[len(field)-3] != "resources" || (field[len(field)-2] != "limits" && field[len(field)-2] != "requests") {
+		return false
+	}
+	a, okA := amount(applied, field)
+	b, okB := amount(live, field)
+	return okA && okB && a.Cmp(b) == 0
+}
+
+func amount(value any, field location) (resource.Quantity, bool) {
+	v, ok := lookup(value, field)
+	if !ok {
+		return resource.Quantity{}, false
+	}
+	switch v.(type) {
+	case string, int64, float64:
+		q, err := resource.ParseQuantity(fmt.Sprint(v))
+		return q, err == nil
+	}
+	return resource.Quantity{}, false
 }
 
 // appliedManifest returns what client-side apply recorded, or nil.
@@ -165,24 +211,29 @@ func appliedManifest(obj *unstructured.Unstructured) map[string]any {
 
 // has tells whether a manifest sets a field.
 func has(value any, field location) bool {
+	_, ok := lookup(value, field)
+	return ok
+}
+
+func lookup(value any, field location) (any, bool) {
 	for _, step := range field {
 		switch at := step.(type) {
 		case string:
 			m, _ := value.(map[string]any)
 			next, ok := m[at]
 			if !ok {
-				return false
+				return nil, false
 			}
 			value = next
 		case int:
 			list, _ := value.([]any)
 			if at >= len(list) {
-				return false
+				return nil, false
 			}
 			value = list[at]
 		}
 	}
-	return true
+	return value, true
 }
 
 // attribute finds who last wrote each field, and merges list elements.

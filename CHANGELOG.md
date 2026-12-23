@@ -15,6 +15,7 @@ Versions follow [Semantic Versioning](https://semver.org/). Before 1.0, a minor 
 - Rule 1 on Argo CD before v2.13 no longer suggests an annotation that does not exist in that version.
 - Rule 4 on Argo CD before v2.13 names the resources that self-heal corrects, and `--inspect` watches them. Both depended on a counter that those versions do not have.
 - Rule 4 with `--inspect` names the fields that differ when no other program wrote them, and no longer asks to run `--inspect` again.
+- Rule 4 with `--inspect` tells a CPU or memory amount that really changed from one that the cluster only writes in another form, such as 1 for 1000m.
 - Rule 1 with `--inspect` no longer says that the state Argo CD keeps in an Application is part of an applied manifest.
 - User names, passwords and tokens inside HTTP repository addresses are removed from the reports.
 
