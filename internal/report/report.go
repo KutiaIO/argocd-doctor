@@ -12,9 +12,9 @@ import (
 
 const maxAffectedInTerminal = 5
 
-type style struct{ bold, dim, red, yellow, green, reset string }
+type style struct{ bold, dim, red, yellow, green, cyan, reset string }
 
-var colors = style{"\x1b[1m", "\x1b[2m", "\x1b[31m", "\x1b[33m", "\x1b[32m", "\x1b[0m"}
+var colors = style{"\x1b[1m", "\x1b[2m", "\x1b[31m", "\x1b[33m", "\x1b[32m", "\x1b[36m", "\x1b[0m"}
 
 func (s style) severity(v rules.Severity) string {
 	color := map[rules.Severity]string{rules.High: s.red, rules.Medium: s.yellow, rules.Low: s.dim}[v]
@@ -99,9 +99,7 @@ func Text(w io.Writer, r *scan.Report, color bool) error {
 			p("    Fix: %s", clean(f.Fix))
 			if f.YAML != "" {
 				p("    Suggested YAML:")
-				for _, line := range strings.Split(strings.TrimRight(clean(f.YAML), "\n"), "\n") {
-					p("      %s", line)
-				}
+				p("%s", st.yamlBlock(f.YAML))
 			}
 			p("    Risk: %s", clean(f.Risk))
 			if len(f.Affected) > 1 {
@@ -168,7 +166,7 @@ func Markdown(w io.Writer, r *scan.Report) error {
 			}
 			p("\n**Estimated impact:** %s\n\n**Fix:** %s", escape(f.Impact), escape(f.Fix))
 			if f.YAML != "" {
-				p("\n```yaml\n%s\n```", strings.TrimRight(strings.ReplaceAll(clean(f.YAML), "```", ""), "\n"))
+				p("\n```yaml\n%s\n```", yamlText(f.YAML))
 			}
 			p("\n**Risk of the fix:** %s", escape(f.Risk))
 			if len(f.Affected) > 1 {

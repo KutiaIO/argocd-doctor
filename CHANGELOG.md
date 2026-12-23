@@ -2,6 +2,16 @@
 
 Versions follow [Semantic Versioning](https://semver.org/). Before 1.0, a minor version can change commands, options and thresholds.
 
+## Unreleased
+
+### Changed
+
+- The terminal report shows the suggested YAML as a code block with colors. It starts at the first column, so it can be copied as it is. Files, pipes and `NO_COLOR` get the same text without colors.
+
+### Fixed
+
+- Colors work in older Windows consoles, which could print the color codes as text.
+
 ## v0.3.1 - 2026-12-23
 
 ### Changed
