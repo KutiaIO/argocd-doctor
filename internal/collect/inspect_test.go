@@ -201,3 +201,48 @@ func TestInspectFailures(t *testing.T) {
 		t.Errorf("reason = %q", got)
 	}
 }
+
+func TestApplicationStateIsNotApplied(t *testing.T) {
+	doc := `
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  annotations: {kubectl.kubernetes.io/last-applied-configuration: '{"spec":{"project":"a"}}'}
+  managedFields:
+  - {manager: argocd-application-controller, operation: Update, time: "2026-01-01T00:00:00Z", fieldsV1: {"f:operation": {}, "f:status": {"f:reconciledAt": {}}, "f:spec": {"f:project": {}}}}
+spec: {project: a}
+operation: {sync: {}}
+status: {reconciledAt: x}
+`
+	fields := []location{{"operation"}, {"spec", "project"}, {"status", "reconciledAt"}}
+	want := ".operation by argocd-application-controller; .spec.project by argocd-application-controller applied; .status.reconciledAt by argocd-application-controller"
+	if got := describe(attribute(object(t, doc), fields)); got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
+	}
+	other := strings.Replace(strings.Replace(doc, "argoproj.io/v1alpha1", "example.com/v1", 1), "kind: Application", "kind: Widget", 1)
+	if got := describe(attribute(object(t, other), fields[:1])); got != ".operation by argocd-application-controller applied" {
+		t.Errorf("got %s", got)
+	}
+}
+
+func TestDriftInAmounts(t *testing.T) {
+	workload := func(applied, live string) *unstructured.Unstructured {
+		return object(t, `
+metadata: {annotations: {kubectl.kubernetes.io/last-applied-configuration: '{"spec":{"containers":[{"resources":{"limits":`+applied+`}},{"resources":{"limits":{"cpu":"1000m"}}}]}}'}}
+spec: {containers: [{resources: {limits: `+live+`}}, {resources: {limits: {cpu: "1"}}}]}
+`)
+	}
+	for _, c := range []struct {
+		applied, live string
+		same          bool
+	}{
+		{`{"cpu":"1000m"}`, `{cpu: "1"}`, true},
+		{`{"cpu":0.5}`, `{cpu: 500m}`, true},
+		{`{"cpu":"1"}`, `{cpu: "2"}`, false},
+	} {
+		got := drift(workload(c.applied, c.live))
+		if len(got) != 1 || got[0].SameAmount != c.same {
+			t.Errorf("%s and %s: got %+v", c.applied, c.live, got)
+		}
+	}
+}

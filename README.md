@@ -210,9 +210,11 @@ Some clients stop waiting after a minute. If that happens, add `"--sample", "20s
 
 ## Supported versions
 
-Metrics, log messages and settings were checked in the source code of Argo CD v2.14.21, v3.4.19, v3.5.13 and v3.6.7. Scans were tested in kind with v2.14.21 and v3.6.7. JSON and text logs both work.
+Metrics, log messages and settings were checked in the source code of Argo CD v2.12.3, v2.14.21, v3.4.19, v3.5.13 and v3.6.7. Scans were tested in kind with v2.14.21 and v3.6.7. JSON and text logs both work. The report has a warning when the version is older than v2.12 or newer than v3.6.
 
 Before v3.5, Argo CD only logs what triggered a refresh at `debug` level. Rules 1 and 3 still work at `info`, but cannot name the cause.
+
+Before v2.14, Argo CD does not ignore resource updates unless `resource.ignoreResourceUpdatesEnabled` is on, so the YAML of rule 1 includes it. Before v2.13, rule 4 needs the controller logs, because the Application status does not count self-heal attempts.
 
 ## Limits
 

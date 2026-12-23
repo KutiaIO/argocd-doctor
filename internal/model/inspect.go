@@ -90,6 +90,10 @@ type FieldChange struct {
 	Path    FieldPath
 	Writer  Writer
 	Applied bool // the field is in the manifest that was last applied
+
+	// SameAmount is true when a drifted CPU or memory amount is equal to the
+	// applied one and only written in another form, such as 1 for 1000m.
+	SameAmount bool
 }
 
 // Inspection is what was seen by watching resources for a while. It holds the
