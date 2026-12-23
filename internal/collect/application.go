@@ -87,7 +87,7 @@ func parseApplication(u unstructured.Unstructured) (model.Application, error) {
 		sources = []rawSource{*raw.Spec.Source}
 	}
 	for _, s := range sources {
-		src := model.Source{RepoURL: s.RepoURL, Path: s.Path, TargetRevision: s.TargetRevision, Chart: s.Chart, Ref: s.Ref}
+		src := model.Source{RepoURL: model.RepoWithoutLogin(s.RepoURL), Path: s.Path, TargetRevision: s.TargetRevision, Chart: s.Chart, Ref: s.Ref}
 		if s.Helm != nil {
 			src.ValueFiles = s.Helm.ValueFiles
 		}

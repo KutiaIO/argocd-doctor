@@ -30,7 +30,7 @@ func InspectPlan(s *model.Snapshot) model.InspectPlan {
 	}
 	haveLogs := reconcileUnavailable(s) == ""
 	for _, app := range s.Apps {
-		if !app.SelfHeal || !app.LastSync.Automated || app.LastSync.HealAttempts == 0 {
+		if !app.SelfHeal || !app.LastSync.Automated {
 			continue
 		}
 		if _, conflict := healFinding(s, app, haveLogs); !conflict {

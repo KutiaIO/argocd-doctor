@@ -2,6 +2,20 @@
 
 Versions follow [Semantic Versioning](https://semver.org/). Before 1.0, a minor version can change commands, options and thresholds.
 
+## Unreleased
+
+### Changed
+
+- When `argoproj.io/Application` is noisy and rule 4 finds repeated syncs, rule 1 says that the syncs can be the cause and to fix them first. Its YAML also has the rule for Applications that Argo CD v3 uses by default.
+- The report has a warning when the Argo CD version is outside the range that the tool was checked against, v2.12 to v3.6.
+
+### Fixed
+
+- Rule 1 on Argo CD before v2.14: the YAML now turns on `resource.ignoreResourceUpdatesEnabled`. It is off by default there, and without it the suggested rules had no effect.
+- Rule 1 on Argo CD before v2.13 no longer suggests an annotation that does not exist in that version.
+- Rule 4 on Argo CD before v2.13 names the resources that self-heal corrects, and `--inspect` watches them. Both depended on a counter that those versions do not have.
+- User names, passwords and tokens inside HTTP repository addresses are removed from the reports.
+
 ## v0.3.1 - 2026-12-23
 
 ### Changed

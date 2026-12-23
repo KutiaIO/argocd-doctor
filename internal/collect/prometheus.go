@@ -206,16 +206,16 @@ func (p *prometheus) collect(ctx context.Context, controllerPods, repoPods []str
 			}
 		}},
 		{"sum by (repo, request_type) (" + p.increase(metricGit) + ")", func(s promSample) {
-			r.git[gitKey{s.labels["repo"], s.labels["request_type"]}] += s.value / p.window.Hours()
+			r.git[newGitKey(s.labels)] += s.value / p.window.Hours()
 		}},
 		{"sum by (repo, request_type) (" + p.increase(metricGitTime+"_sum") + ")", func(s promSample) {
-			key := gitKey{s.labels["repo"], s.labels["request_type"]}
+			key := newGitKey(s.labels)
 			t := r.gitTime[key]
 			t.window.seconds += s.value
 			r.gitTime[key] = t
 		}},
 		{"sum by (repo, request_type) (" + p.increase(metricGitTime+"_count") + ")", func(s promSample) {
-			key := gitKey{s.labels["repo"], s.labels["request_type"]}
+			key := newGitKey(s.labels)
 			t := r.gitTime[key]
 			t.window.count += s.value
 			r.gitTime[key] = t

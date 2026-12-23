@@ -83,3 +83,27 @@ func TestSelfHealWithShortLogs(t *testing.T) {
 	}
 	contains(t, res.Notes[0], "only cover 5m")
 }
+
+// Before v2.13, the status has no attempt counter and syncs repeat every 5 seconds.
+func TestSelfHealBeforeTheAttemptCounter(t *testing.T) {
+	old := func(syncs int) *model.Snapshot {
+		s := healing(syncs, model.ResourceRef{GroupKind: configMap, Name: "settings"})
+		s.ArgoVersion, s.Logs.Span = "v2.12.3", 15*time.Minute
+		s.Apps[2].LastSync.HealAttempts = 0
+		return s
+	}
+	s := old(180)
+	res := evaluate(t, SelfHealConflict{}, s)
+	if len(res.Findings) != 1 || res.Findings[0].Severity != High || len(res.Notes) != 0 {
+		t.Fatalf("got %+v", res)
+	}
+	contains(t, all(res.Findings[0]), "The last self-heal corrected: ConfigMap settings", "kind: ConfigMap")
+	if plan := InspectPlan(s); len(plan.Resources) != 1 || plan.Resources[0].Ref.Name != "settings" {
+		t.Errorf("--inspect would watch %+v", plan.Resources)
+	}
+
+	none(t, SelfHealConflict{}, old(1))
+
+	s.Logs = model.Logs{Reason: "forbidden"}
+	wantSkipped(t, SelfHealConflict{}, s, "only the controller logs")
+}

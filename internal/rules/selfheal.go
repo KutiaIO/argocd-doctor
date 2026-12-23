@@ -9,8 +9,9 @@ import (
 	"github.com/KutiaIO/argocd-doctor/internal/model"
 )
 
-// Thresholds of rule 4. In v3 the self-heal backoff grows to 5 minutes, so a
-// permanent conflict settles at about 12 syncs per hour.
+// Thresholds of rule 4. From v2.13 on, the self-heal backoff grows to 5 minutes,
+// so a permanent conflict settles at about 12 syncs per hour. Before, it repeats
+// every 5 seconds by default.
 const (
 	healMinRepeats  = 3   // repeated syncs in the logs
 	healMinPerHour  = 4.0 // repeated syncs per hour
@@ -39,11 +40,14 @@ var scalable = map[model.GroupKind]bool{
 
 func (SelfHealConflict) Evaluate(s *model.Snapshot) Result {
 	noLogs := reconcileUnavailable(s)
+	if noLogs != "" && !hasHealCounter(s) {
+		return skipped("Before v2.13, only the controller logs show repeated syncs. " + noLogs)
+	}
 	var res Result
 	if noLogs != "" {
 		res.Notes = append(res.Notes, "Without controller logs, only the attempt counter in the Application status was checked, and it does not show how often syncs repeat. "+noLogs)
 	}
-	if noLogs == "" && s.Logs.Span < healMinSpan {
+	if noLogs == "" && s.Logs.Span < healMinSpan && hasHealCounter(s) {
 		res.Notes = append(res.Notes, fmt.Sprintf("The logs only cover %s. A permanent conflict can repeat only every 5 minutes, so the attempt counter in the Application status was also used.", duration(s.Logs.Span)))
 	}
 	enabled := 0
@@ -62,13 +66,17 @@ func (SelfHealConflict) Evaluate(s *model.Snapshot) Result {
 	return res
 }
 
+// hasHealCounter tells whether the Application status counts self-heal attempts.
+// The counter came with the backoff.
+func hasHealCounter(s *model.Snapshot) bool { return !model.BeforeVersion(s.ArgoVersion, 2, 13) }
+
 func healFinding(s *model.Snapshot, app model.Application, haveLogs bool) (Finding, bool) {
 	key := app.Key()
 	f := Finding{Subject: key, Title: key + " is synced again and again to the same revision", Affected: []string{key}}
 	last := app.LastSync
 
 	repeated := repeatedSyncs(s, key)
-	if haveLogs && (repeated.found || s.Logs.Span >= healMinSpan) {
+	if haveLogs && (repeated.found || s.Logs.Span >= healMinSpan || !hasHealCounter(s)) {
 		if !repeated.found {
 			return f, false
 		}
@@ -94,7 +102,9 @@ func healFinding(s *model.Snapshot, app model.Application, haveLogs bool) (Findi
 	target := model.GroupKind{}
 	var names []string
 	hpa := false
-	if last.Automated && last.HealAttempts > 0 {
+	// Only a self-heal sync is automated and limited to some resources. Before
+	// v2.13 there is no attempt counter to tell it.
+	if last.Automated {
 		for _, r := range last.Resources {
 			names = append(names, r.GroupKind.String()+" "+r.Name)
 			if target.Kind == "" || (scalable[r.GroupKind] && !scalable[target]) {
@@ -134,7 +144,7 @@ func healFinding(s *model.Snapshot, app model.Application, haveLogs bool) (Findi
 		ignored[0].kind.Kind = "REPLACE_WITH_KIND"
 		f.Fix = "Find what changes the resource, then either stop it or tell Argo CD to ignore that field."
 	default:
-		f.Fix = "Another controller changes this resource. The collected data does not say which field or which controller. Run the scan with --inspect to find them, or look at the Argo CD diff and at metadata.managedFields. Then either stop that controller or ignore the field."
+		f.Fix = "Another controller changes this resource, or the cluster rewrites a value that Argo CD applies. The collected data does not say which field or which controller. Run the scan with --inspect to find them, or look at the Argo CD diff and at metadata.managedFields. Then either stop that controller or ignore the field."
 	}
 	f.YAML = fmt.Sprintf(`%sapiVersion: argoproj.io/v1alpha1
 kind: Application
