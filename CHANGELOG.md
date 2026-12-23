@@ -2,11 +2,16 @@
 
 Versions follow [Semantic Versioning](https://semver.org/). Before 1.0, a minor version can change commands, options and thresholds.
 
-## Unreleased
+## v0.3.1 - 2026-12-23
+
+### Changed
 
 - The Go module path is now `github.com/KutiaIO/argocd-doctor`.
-- Added install steps for the executables, this changelog, and the contributing and security guides.
-- The terminal report now ends with "1 finding" instead of "1 findings" when there is only one.
+- Added install steps for the executables, a [website](https://kutiaio.github.io/argocd-doctor/), this changelog, and the contributing and security guides.
+
+### Fixed
+
+- The terminal report ends with "1 finding" instead of "1 findings" when there is only one.
 
 ## v0.3.0 - 2026-12-23
 
