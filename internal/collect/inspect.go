@@ -238,15 +238,28 @@ func (c *collector) inspectResource(ctx context.Context, cl *cluster, t model.Re
 	if t.Ref.Namespace != "" {
 		client = cl.client.Resource(gvr).Namespace(t.Ref.Namespace)
 	}
-	last, err := client.Get(ctx, t.Ref.Name, metav1.GetOptions{})
+	// The watch starts at the version of a list, which is current. The version of
+	// the resource itself is from its last change, and the API server refuses to
+	// watch from one that is too old.
+	byName := fields.OneTermEqualSelector(metav1.ObjectNameField, t.Ref.Name).String()
+	list, err := client.List(ctx, metav1.ListOptions{FieldSelector: byName})
 	if err != nil {
 		return fail(err)
+	}
+	var last *unstructured.Unstructured
+	for i := range list.Items {
+		if list.Items[i].GetName() == t.Ref.Name {
+			last = &list.Items[i]
+		}
+	}
+	if last == nil {
+		return fail(apierrors.NewNotFound(gvr.GroupResource(), t.Ref.Name))
 	}
 	drifted, changed := newChangeSet(), newChangeSet()
 	drifted.add(drift(last))
 	err = c.watch(ctx, client, metav1.ListOptions{
-		ResourceVersion: last.GetResourceVersion(),
-		FieldSelector:   fields.OneTermEqualSelector(metav1.ObjectNameField, t.Ref.Name).String(),
+		ResourceVersion: list.GetResourceVersion(),
+		FieldSelector:   byName,
 	}, func(e watch.EventType, obj *unstructured.Unstructured) {
 		if e == watch.Modified {
 			changed.add(attribute(obj, changedFields(last.Object, obj.Object)))
