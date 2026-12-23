@@ -120,7 +120,7 @@ func TestRefreshCauses(t *testing.T) {
 }
 
 func TestLsRemoteLimitIsKept(t *testing.T) {
-	cfg, _ := parseConfig(nil, filterKeys(map[string]string{"reposerver.git.lsremote.parallelism.limit": "4"}))
+	cfg, _ := parseConfig(nil, filterKeys(map[string]string{"reposerver.git.lsremote.parallelism.limit": "4"}), "")
 	if cfg.LsRemoteLimit != 4 {
 		t.Errorf("got %d", cfg.LsRemoteLimit)
 	}
