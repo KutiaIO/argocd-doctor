@@ -64,7 +64,7 @@ func (SelfHealConflict) Evaluate(s *model.Snapshot) Result {
 
 func healFinding(s *model.Snapshot, app model.Application, haveLogs bool) (Finding, bool) {
 	key := app.Key()
-	f := Finding{Title: key + " is synced again and again to the same revision", Affected: []string{key}}
+	f := Finding{Subject: key, Title: key + " is synced again and again to the same revision", Affected: []string{key}}
 	last := app.LastSync
 
 	repeated := repeatedSyncs(s, key)
@@ -72,12 +72,13 @@ func healFinding(s *model.Snapshot, app model.Application, haveLogs bool) (Findi
 		if !repeated.found {
 			return f, false
 		}
+		f.Measure = &Measure{repeated.perHour, "repeated syncs/hour"}
 		f.Severity = Medium
 		if repeated.perHour >= healHighPerHour {
 			f.Severity = High
 		}
 		f.Evidence = append(f.Evidence, fmt.Sprintf("%d repeated automated syncs to a revision that was already synced, in %s of logs.", repeated.count, duration(s.Logs.Span)))
-		f.Impact = fmt.Sprintf("About %s needless syncs per hour, each with a full comparison and writes to the Kubernetes API.", number(repeated.perHour))
+		f.Impact = fmt.Sprintf("About %s needless syncs per hour, each with a full comparison and writes to the Kubernetes API.", Number(repeated.perHour))
 	} else {
 		if !last.Automated || last.HealAttempts < healMinAttempts || time.Since(last.FinishedAt) > healRecent {
 			return f, false

@@ -57,7 +57,7 @@ func (ShardImbalance) Evaluate(s *model.Snapshot) Result {
 		}
 		evidence = append(evidence, fmt.Sprintf("%s: %s, %s, %s s of reconciliation/min, %s events/min, %.0f cached resources.",
 			sh.Name, plural(sh.Apps, "Application", "Applications"), plural(len(sh.Clusters), "cluster", "clusters"),
-			number(sh.ReconcileSeconds), number(sh.EventsPerMinute), sh.Objects))
+			Number(sh.ReconcileSeconds), Number(sh.EventsPerMinute), sh.Objects))
 	}
 	n := float64(len(shards))
 	loadRatio, appRatio := 0.0, 0.0
@@ -73,17 +73,19 @@ func (ShardImbalance) Evaluate(s *model.Snapshot) Result {
 		return Result{}
 	}
 
-	hot, f := busiest, Finding{Severity: Medium, Evidence: evidence}
+	hot, f := busiest, Finding{Subject: "controller shards", Severity: Medium, Evidence: evidence}
 	if byLoad {
-		f.Title = fmt.Sprintf("%s does %sx the average work of a shard", hot.Name, number(loadRatio))
+		f.Measure = &Measure{loadRatio, "times the average work"}
+		f.Title = fmt.Sprintf("%s does %sx the average work of a shard", hot.Name, Number(loadRatio))
 		f.Impact = fmt.Sprintf("%.0f%% of the reconciliation time falls on this shard, so its Applications wait while others have room.", 100*hot.ReconcileSeconds/totalLoad)
 		if hot.ReconcileSeconds >= shardHighLoad {
 			f.Severity = High
 		}
 	} else {
 		hot = biggest
+		f.Measure = &Measure{appRatio, "times the average number of Applications"}
 		f.Severity = Low
-		f.Title = fmt.Sprintf("%s has %sx the average number of Applications", hot.Name, number(appRatio))
+		f.Title = fmt.Sprintf("%s has %sx the average number of Applications", hot.Name, Number(appRatio))
 		f.Impact = "The measured load does not show a bottleneck now. It can appear when many Applications change at once."
 	}
 

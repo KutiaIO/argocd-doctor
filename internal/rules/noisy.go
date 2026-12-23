@@ -54,7 +54,7 @@ func noisyKinds(s *model.Snapshot) []*noisyKind {
 		k.rate += e.PerMinute
 		k.servers = append(k.servers, e.Server)
 		k.evidence = append(k.evidence, fmt.Sprintf("%s events/min in cluster %s, %.0f%% of its events (%s, over %s).",
-			number(e.PerMinute), clusterName(s, e.Server), share*100, s.Events.Source, duration(s.Events.Window)))
+			Number(e.PerMinute), clusterName(s, e.Server), share*100, s.Events.Source, duration(s.Events.Window)))
 	}
 	kinds := make([]*noisyKind, 0, len(byKind))
 	for _, k := range byKind {
@@ -96,10 +96,10 @@ func (NoisyResource) Evaluate(s *model.Snapshot) Result {
 		// not cause refreshes, and the type cannot be excluded, nothing is left to do.
 		if managed > 0 && s.Logs.RefreshLogged && refreshes == 0 {
 			res.Notes = append(res.Notes, fmt.Sprintf(
-				"%s has %s events/min but caused no Application refresh in the logs, so its updates are already ignored.", k.gk, number(k.rate)))
+				"%s has %s events/min but caused no Application refresh in the logs, so its updates are already ignored.", k.gk, Number(k.rate)))
 			continue
 		}
-		f := Finding{Title: fmt.Sprintf("%s generates %s events/min", k.gk, number(k.rate)), Severity: Low, Evidence: k.evidence}
+		f := Finding{Subject: k.gk.String(), Measure: &Measure{k.rate, "events/min"}, Title: fmt.Sprintf("%s generates %s events/min", k.gk, Number(k.rate)), Severity: Low, Evidence: k.evidence}
 		switch {
 		case k.rate >= noisyHighRate:
 			f.Severity = High
@@ -111,7 +111,7 @@ func (NoisyResource) Evaluate(s *model.Snapshot) Result {
 			f.Evidence = append(f.Evidence, fmt.Sprintf("The logs show %s of %s caused by this type in %s.",
 				plural(refreshes, "refresh", "refreshes"), plural(apps, "Application", "Applications"), duration(s.Logs.Span)))
 			f.Impact = fmt.Sprintf("Up to %s reconciliations per hour come from this type, on top of the event processing.",
-				number(float64(refreshes)/s.Logs.Span.Hours()))
+				Number(float64(refreshes)/s.Logs.Span.Hours()))
 		} else if !s.Logs.RefreshLogged {
 			f.Evidence = append(f.Evidence, "The logs do not show which types cause refreshes at the current log level.")
 		}

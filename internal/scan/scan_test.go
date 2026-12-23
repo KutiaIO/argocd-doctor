@@ -87,6 +87,24 @@ func TestEveryRuleFindsItsProblem(t *testing.T) {
 	}
 }
 
+func TestMetricsAndSeverity(t *testing.T) {
+	r := Evaluate(troubled(), false)
+	got := map[string]float64{}
+	for _, m := range r.Metrics {
+		got[m.ID] = m.Value
+	}
+	if r.Schema != SchemaVersion || got["events"] != 900 || got["reconcile_time"] != 101 || got["reconciliations"] != 600 || got["reconcile_median"] != 100 || got["git_requests"] != 5 {
+		t.Errorf("got %v", got)
+	}
+	if !r.Worst(rules.High) || !r.Worst(rules.Low) {
+		t.Error("the high finding was missed")
+	}
+	empty := Evaluate(&model.Snapshot{}, false)
+	if len(empty.Metrics) != 0 || empty.Worst(rules.Low) {
+		t.Errorf("without data: %+v", empty)
+	}
+}
+
 func TestAnonymizedReportHasNoNames(t *testing.T) {
 	plain, hidden := Evaluate(troubled(), false), Evaluate(troubled(), true)
 	data, err := json.Marshal(hidden)
