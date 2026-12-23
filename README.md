@@ -9,7 +9,7 @@ Website: https://kutiaio.github.io/argocd-doctor/
 - **Local.** No telemetry. It talks to your cluster and, if you ask, to your Prometheus.
 - **Works with AI clients.** The same binary is a local MCP server.
 
-This is an early version (v0.3). The thresholds are heuristics, so check each finding before you act on it.
+This is an early version (v0.1). The thresholds are heuristics, so check each finding before you act on it.
 
 ## What it checks
 
