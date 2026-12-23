@@ -41,12 +41,14 @@ This scans one installation, in the `argocd` namespace (change it with `-n`). It
 |---|---|
 | `--markdown report.md` | Also write the full report to a file |
 | `--inspect` | Also find which fields change and who changes them (see below) |
+| `--output json` | Print the report as JSON |
+| `--fail-on high` | Exit with code 2 when a finding is this severe, or more: `low`, `medium` or `high` |
 | `--anonymize` | Replace the names of Applications, repositories, clusters, namespaces and paths |
 | `--since 6h` | Read more logs, and more Prometheus history (default `1h`) |
 | `--sample 30s` | Change the time between the two metric readings (default `1m`) |
 | `--prometheus-url URL` | Read metrics from Prometheus instead of the pods |
 
-`argocd-doctor scan --help` lists the others. A scan exits with code 0 even when it finds problems.
+`argocd-doctor scan --help` lists the others. Without `--fail-on`, a scan exits with code 0 even when it finds problems. Code 1 always means that the scan itself failed.
 
 `--anonymize` keeps resource types, such as `example.com/Widget`, and field names, such as `.spec.replicas`, because the suggested YAML needs them. Keys that people choose, such as annotations, are replaced.
 
@@ -82,6 +84,29 @@ argocd-doctor scan --context argocd --inspect \
 ```
 
 Before the `=` goes the cluster address, as Argo CD shows it.
+
+### Check if a fix worked
+
+Save a scan before and after the change, then compare them:
+
+```sh
+argocd-doctor scan --context prod --output json > before.json
+# Apply the fix, and wait for at least the period of --since (1h by default).
+argocd-doctor scan --context prod --output json > after.json
+argocd-doctor compare before.json after.json
+```
+
+It shows how the load changed, and which findings were resolved, are still there or are new. A change of less than 10% counts as the same. The comparison warns when the two scans are hard to compare, for example because they cover different periods. If a rule did not run in one of the scans, its findings are never reported as resolved.
+
+`compare` also has `--output json` and `--markdown`. It refuses anonymized reports, because the same placeholder can mean another name in each scan.
+
+### In CI
+
+```sh
+argocd-doctor scan --output json --fail-on high > report.json
+```
+
+A skipped rule does not make the scan fail, but a warning goes to stderr. The JSON has a `schemaVersion`, which only changes when a field is renamed, removed or gets another meaning. Each finding has a `rule` and a `subject` that stay the same between scans.
 
 ### Metrics from Prometheus
 

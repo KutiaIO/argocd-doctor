@@ -58,7 +58,7 @@ func evaluate(t *testing.T, r Rule, s *model.Snapshot) Result {
 	t.Helper()
 	res := Run(s, []Rule{r})[0]
 	for _, f := range res.Findings {
-		if f.Severity == "" || f.Title == "" || len(f.Evidence) == 0 || f.Impact == "" || f.Fix == "" || f.Risk == "" {
+		if f.Subject == "" || f.Severity == "" || f.Title == "" || len(f.Evidence) == 0 || f.Impact == "" || f.Fix == "" || f.Risk == "" {
 			t.Errorf("incomplete finding: %+v", f)
 		}
 		for _, doc := range strings.Split(f.YAML, "\n---\n") {

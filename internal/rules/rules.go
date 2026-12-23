@@ -23,10 +23,23 @@ const (
 	Low    Severity = "low"
 )
 
+// AtLeast tells whether s is as severe as other, or more.
+func (s Severity) AtLeast(other Severity) bool { return s.rank() <= other.rank() }
+
 func (s Severity) rank() int { return map[Severity]int{High: 0, Medium: 1, Low: 2}[s] }
+
+// Measure is the main number of a finding. Lower is better.
+type Measure struct {
+	Value float64 `json:"value"`
+	Unit  string  `json:"unit"`
+}
+
+func (m Measure) String() string { return Number(m.Value) + " " + m.Unit }
 
 // Finding is one diagnosed problem.
 type Finding struct {
+	Subject  string   `json:"subject" jsonschema:"what the problem is about; the same problem has the same rule and subject in every scan"`
+	Measure  *Measure `json:"measure,omitempty" jsonschema:"main number of the finding, where lower is better"`
 	Rule     string   `json:"rule" jsonschema:"ID of the rule that produced this finding"`
 	Severity Severity `json:"severity" jsonschema:"high, medium or low"`
 	Title    string   `json:"title"`
@@ -96,7 +109,8 @@ func Run(snap *model.Snapshot, rules []Rule) []Result {
 	return out
 }
 
-func median(values []float64) float64 {
+// Median returns the middle value, or 0 without values.
+func Median(values []float64) float64 {
 	if len(values) == 0 {
 		return 0
 	}
@@ -108,7 +122,8 @@ func median(values []float64) float64 {
 	return s[len(s)/2]
 }
 
-func number(v float64) string {
+// Number formats a value with the precision that makes sense for its size.
+func Number(v float64) string {
 	switch a := math.Abs(v); {
 	case a == math.Trunc(a), a >= 100:
 		return fmt.Sprintf("%.0f", v)

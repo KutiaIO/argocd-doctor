@@ -73,7 +73,7 @@ func (Outlier) Evaluate(s *model.Snapshot) Result {
 		base.totalMs += a.TotalMs
 		for level, ms := range a.ByLevel {
 			if level > 0 && len(ms) >= outlierMinSamples {
-				byLevel[level] = append(byLevel[level], median(ms))
+				byLevel[level] = append(byLevel[level], Median(ms))
 			}
 		}
 	}
@@ -82,10 +82,10 @@ func (Outlier) Evaluate(s *model.Snapshot) Result {
 			plural(len(keys), "Application appears", "Applications appear"), outlierMinApps))
 	}
 	sort.Strings(keys)
-	base.perHour = median(rates)
+	base.perHour = Median(rates)
 	for level, m := range byLevel {
 		if len(m) >= outlierMinApps {
-			base.ms[level] = median(m)
+			base.ms[level] = Median(m)
 		}
 	}
 
@@ -110,15 +110,15 @@ func outlierFinding(s *model.Snapshot, key string, app model.Application, a *mod
 	var evidence, problems []string
 
 	// Levels are compared separately, because higher levels do more work.
-	slow, slowText := 0.0, ""
+	slow, slowMs, slowText := 0.0, 0.0, ""
 	for level := 1; level <= 3; level++ {
-		m, fleet := median(a.ByLevel[level]), base.ms[level]
+		m, fleet := Median(a.ByLevel[level]), base.ms[level]
 		if len(a.ByLevel[level]) < outlierMinSamples || fleet == 0 || m < outlierMinMs || m/fleet < outlierRatio || m/fleet <= slow {
 			continue
 		}
-		slow = m / fleet
+		slow, slowMs = m/fleet, m
 		slowText = fmt.Sprintf("Median duration of %s, %sx the median of all Applications (%s), at comparison level %d.",
-			millis(m), number(slow), millis(fleet), level)
+			millis(m), Number(slow), millis(fleet), level)
 	}
 	if slow > 0 {
 		problems, evidence, ratio = append(problems, "slow"), append(evidence, slowText), slow
@@ -128,7 +128,7 @@ func outlierFinding(s *model.Snapshot, key string, app model.Application, a *mod
 		r := a.PerHour / base.perHour
 		problems, ratio = append(problems, "frequent"), max(ratio, r)
 		evidence = append(evidence, fmt.Sprintf("%s reconciliations/hour, %sx the median of all Applications (%s).",
-			number(a.PerHour), number(r), number(base.perHour)))
+			Number(a.PerHour), Number(r), Number(base.perHour)))
 	}
 	if len(problems) == 0 {
 		return Finding{}, false
@@ -138,7 +138,13 @@ func outlierFinding(s *model.Snapshot, key string, app model.Application, a *mod
 	if base.totalMs > 0 {
 		share = a.TotalMs / base.totalMs
 	}
+	measure := &Measure{slowMs, "ms per reconciliation"}
+	if frequent {
+		measure = &Measure{a.PerHour, "reconciliations/hour"}
+	}
 	f := Finding{
+		Subject:  key,
+		Measure:  measure,
 		Severity: Medium,
 		Title:    fmt.Sprintf("%s reconciles far more %s than the others", key, map[string]string{"slow": "slowly", "frequent": "often", "slow+frequent": "slowly and more often"}[strings.Join(problems, "+")]),
 		Affected: []string{key},

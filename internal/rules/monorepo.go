@@ -92,6 +92,8 @@ func (Monorepo) Evaluate(s *model.Snapshot) Result {
 func monorepoFinding(s *model.Snapshot, key string, g *repoGroup) Finding {
 	n := len(g.missing)
 	f := Finding{
+		Subject:  g.repo,
+		Measure:  &Measure{float64(n), "Applications without a path filter"},
 		Severity: Low,
 		Title:    fmt.Sprintf("%d Applications in %s have no path filter", n, g.repo),
 		Evidence: []string{fmt.Sprintf("%d of the %d Applications in this repository lack a manifest-generate-paths annotation. They use %s and %s.",
@@ -123,11 +125,11 @@ func monorepoFinding(s *model.Snapshot, key string, g *repoGroup) Finding {
 	sort.Strings(f.Affected)
 	if len(manifestMs) > 0 {
 		f.Evidence = append(f.Evidence, fmt.Sprintf("Their manifest step took a median of %s and up to %s in the logs. This includes cached results.",
-			millis(median(manifestMs)), millis(maximum(manifestMs))))
+			millis(Median(manifestMs)), millis(maximum(manifestMs))))
 	}
 	for _, r := range s.GitRequests {
 		if model.NormalizeRepo(r.Repo) == key && r.PerHour > 0 {
-			f.Evidence = append(f.Evidence, fmt.Sprintf("The repo-server makes %s %s requests/hour to this repository.", number(r.PerHour), r.Type))
+			f.Evidence = append(f.Evidence, fmt.Sprintf("The repo-server makes %s %s requests/hour to this repository.", Number(r.PerHour), r.Type))
 		}
 	}
 

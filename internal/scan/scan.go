@@ -15,6 +15,7 @@ import (
 
 // Report is the result of a scan.
 type Report struct {
+	Schema       int            `json:"schemaVersion"`
 	GeneratedAt  time.Time      `json:"generatedAt"`
 	Context      string         `json:"context" jsonschema:"kubeconfig context that was scanned"`
 	Namespace    string         `json:"namespace"`
@@ -26,7 +27,77 @@ type Report struct {
 	Inspected    string         `json:"inspected,omitempty" jsonschema:"how long the problem resources were watched"`
 	Anonymized   bool           `json:"anonymized"`
 	Warnings     []string       `json:"warnings,omitempty" jsonschema:"data that could not be collected"`
+	Metrics      []Metric       `json:"metrics,omitempty" jsonschema:"load of the installation, where lower is better; a missing metric was not available"`
 	Rules        []rules.Result `json:"rules"`
+}
+
+// SchemaVersion changes when a field of Report is renamed, removed or gets
+// another meaning.
+const SchemaVersion = 1
+
+// Metric is one number about the whole installation.
+type Metric struct {
+	ID    string  `json:"id"`
+	Name  string  `json:"name"`
+	Value float64 `json:"value"`
+	Unit  string  `json:"unit"`
+}
+
+// Worst tells whether any finding is as severe as level, or more.
+func (r *Report) Worst(level rules.Severity) bool {
+	for _, res := range r.Rules {
+		for _, f := range res.Findings {
+			if f.Severity.AtLeast(level) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func metrics(s *model.Snapshot) []Metric {
+	var out []Metric
+	add := func(id, name string, value float64, unit string) { out = append(out, Metric{id, name, value, unit}) }
+	if s.Events.Available {
+		total := 0.0
+		for _, e := range s.Events.Rates {
+			total += e.PerMinute
+		}
+		add("events", "Resource events", total, "per minute")
+	}
+	if len(s.Shards) > 0 {
+		total := 0.0
+		for _, sh := range s.Shards {
+			total += sh.ReconcileSeconds
+		}
+		add("reconcile_time", "Reconciliation time, all shards", total, "s per minute")
+	}
+	if s.Logs.Available {
+		total := 0.0
+		var durations, manifests []float64
+		for _, a := range s.Logs.Apps {
+			total += a.PerHour
+			for _, ms := range a.ByLevel {
+				durations = append(durations, ms...)
+			}
+			manifests = append(manifests, a.ManifestMs...)
+		}
+		if len(durations) > 0 {
+			add("reconciliations", "Reconciliations", total, "per hour")
+			add("reconcile_median", "Median reconciliation", rules.Median(durations), "ms")
+		}
+		if len(manifests) > 0 {
+			add("manifest_median", "Median manifest step", rules.Median(manifests), "ms")
+		}
+	}
+	if len(s.GitRequests) > 0 {
+		total := 0.0
+		for _, g := range s.GitRequests {
+			total += g.PerHour
+		}
+		add("git_requests", "Git requests", total, "per hour")
+	}
+	return out
 }
 
 // Findings counts the findings of all rules.
@@ -53,6 +124,7 @@ func Evaluate(snap *model.Snapshot, anonymized bool) *Report {
 		anonymize.Snapshot(snap)
 	}
 	r := &Report{
+		Schema: SchemaVersion, Metrics: metrics(snap),
 		GeneratedAt: time.Now().UTC().Truncate(time.Second), Context: snap.Context, Namespace: snap.Namespace,
 		ArgoVersion: snap.ArgoVersion, Applications: len(snap.Apps), Controllers: snap.Controllers,
 		Anonymized: anonymized, Rules: rules.Run(snap, rules.All()),
