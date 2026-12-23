@@ -71,7 +71,7 @@ func TestParseConfig(t *testing.T) {
 		"resource.customizations.ignoreResourceUpdates.external-secrets.io_ExternalSecret": "jqPathExpressions: [.status.refreshTime]",
 		"resource.customizations.ignoreResourceUpdates.ConfigMap":                          "jsonPointers: [/data]",
 		"resource.customizations": "apps/Deployment:\n  ignoreResourceUpdates: |\n    jsonPointers: [/spec/replicas]\n",
-	}, map[string]string{"controller.log.level": "WARN", "application.namespaces": "team-*, /^ops-\\d+$/", "controller.sharding.algorithm": "round-robin"})
+	}, map[string]string{"controller.log.level": "WARN", "application.namespaces": "team-*, /^ops-\\d+$/", "controller.sharding.algorithm": "round-robin"}, "v3.6.7")
 	if len(warnings) != 0 {
 		t.Fatal(warnings)
 	}
@@ -99,13 +99,35 @@ func TestParseConfig(t *testing.T) {
 }
 
 func TestParseConfigDefaultsAndErrors(t *testing.T) {
-	cfg, warnings := parseConfig(nil, nil)
+	cfg, warnings := parseConfig(nil, nil, "")
 	if cfg.Known || !cfg.IgnoreUpdatesEnabled || cfg.IgnoreAllStatus || len(warnings) != 0 {
 		t.Errorf("got %+v, %v", cfg, warnings)
 	}
-	cfg, warnings = parseConfig(map[string]string{"resource.exclusions": "{", "resource.ignoreResourceUpdatesEnabled": "false"}, nil)
+	cfg, warnings = parseConfig(map[string]string{"resource.exclusions": "{", "resource.ignoreResourceUpdatesEnabled": "false"}, nil, "")
 	if len(warnings) != 1 || cfg.IgnoreUpdatesEnabled {
 		t.Errorf("got %+v, %v", cfg, warnings)
+	}
+}
+
+func TestIgnoreUpdatesDefaultDependsOnVersion(t *testing.T) {
+	for version, want := range map[string]bool{"v2.12.3": false, "v2.13.9": false, "v2.14.0": true, "v3.6.7": true, "": true} {
+		if cfg, _ := parseConfig(map[string]string{}, nil, version); cfg.IgnoreUpdatesEnabled != want {
+			t.Errorf("%q: enabled = %v, want %v", version, cfg.IgnoreUpdatesEnabled, want)
+		}
+	}
+	if cfg, _ := parseConfig(map[string]string{"resource.ignoreResourceUpdatesEnabled": "true"}, nil, "v2.12.3"); !cfg.IgnoreUpdatesEnabled {
+		t.Error("the setting must win over the default")
+	}
+}
+
+func TestReportsHaveNoRepositoryLogin(t *testing.T) {
+	u := unstructured.Unstructured{Object: map[string]any{"spec": map[string]any{"source": map[string]any{"repoURL": "https://bot:hunter2@git.example.com/mono", "path": "x"}}}}
+	app, err := parseApplication(u)
+	if err != nil || app.Sources[0].RepoURL != "https://git.example.com/mono" {
+		t.Errorf("got %+v, %v", app.Sources, err)
+	}
+	if k := newGitKey(map[string]string{"repo": "https://token@git.example.com/mono", "request_type": "fetch"}); k != (gitKey{"https://git.example.com/mono", "fetch"}) {
+		t.Errorf("got %+v", k)
 	}
 }
 

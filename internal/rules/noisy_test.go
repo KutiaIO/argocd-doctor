@@ -96,3 +96,38 @@ func TestNoisyWithoutMetrics(t *testing.T) {
 	s.Events = model.Events{Reason: "no metrics"}
 	wantSkipped(t, NoisyResource{}, s, "no metrics")
 }
+
+func TestNoisyBeforeIgnoringWasTheDefault(t *testing.T) {
+	old := func(gk model.GroupKind) *model.Snapshot {
+		s := noisy(gk, 50)
+		s.ArgoVersion, s.Logs.RefreshLogged = "v2.12.3", false
+		s.Config.IgnoreUpdatesEnabled, s.Config.IgnoreAllStatus = false, false
+		return s
+	}
+	f := one(t, NoisyResource{}, old(deployment))
+	contains(t, f.YAML, `resource.ignoreResourceUpdatesEnabled: "true"`, "ignoreResourceUpdates.all", "/status")
+	if strings.Contains(f.YAML, "argoproj.io_Application") {
+		t.Errorf("has a rule for another type:\n%s", f.YAML)
+	}
+
+	// The annotation for resources that workloads create came in v2.13.
+	f = one(t, NoisyResource{}, old(model.GroupKind{Kind: "Pod"}))
+	contains(t, f.Fix, "from v2.13 on")
+	if f.YAML != "" {
+		t.Errorf("suggests:\n%s", f.YAML)
+	}
+}
+
+func TestNoisyApplications(t *testing.T) {
+	s := noisy(application, 50)
+	s.Apps[0].Managed = append(s.Apps[0].Managed, application)
+	s.Logs.RefreshLogged, s.Config.IgnoreAllStatus = false, false
+	f := one(t, NoisyResource{}, s)
+	contains(t, f.YAML, "ignoreResourceUpdates.argoproj.io_Application", "'.operation'")
+	if strings.Contains(all(f), "rule 4") {
+		t.Error("blames a self-heal conflict that does not exist")
+	}
+
+	s.Logs.Apps["argocd/app-02"].AutoSyncs = map[string]int{"rev-a": 181}
+	contains(t, all(one(t, NoisyResource{}, s)), "rule 4 found 180 repeated syncs/hour in 1 Application", "First fix what rule 4 reports")
+}

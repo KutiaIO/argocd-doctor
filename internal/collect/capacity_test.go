@@ -45,7 +45,7 @@ func TestLimits(t *testing.T) {
 	pod := func(name string, ctr corev1.Container) corev1.Pod {
 		return corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: name}, Spec: corev1.PodSpec{Containers: []corev1.Container{ctr}}}
 	}
-	cfg, _ := parseConfig(map[string]string{}, filterKeys(map[string]string{"controller.operation.processors": "25"}))
+	cfg, _ := parseConfig(map[string]string{}, filterKeys(map[string]string{"controller.operation.processors": "25"}), "")
 	c := model.Capacity{Controllers: []model.ControllerLoad{{Pod: "c-0"}, {Pod: "c-1"}}, RepoServers: []model.RepoServerLoad{{Pod: "r-0"}}}
 	limits := corev1.ResourceRequirements{Limits: corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("1500m")}}
 	addLimits(&c, cfg, []corev1.Pod{
@@ -61,7 +61,7 @@ func TestLimits(t *testing.T) {
 	if cfg.StatusProcessors != 20 {
 		t.Errorf("default = %d", cfg.StatusProcessors)
 	}
-	cfg, _ = parseConfig(nil, filterKeys(map[string]string{"controller.status.processors": "7", "reposerver.parallelism.limit": "3"}))
+	cfg, _ = parseConfig(nil, filterKeys(map[string]string{"controller.status.processors": "7", "reposerver.parallelism.limit": "3"}), "")
 	if cfg.StatusProcessors != 7 || cfg.RepoParallelismLimit != 3 {
 		t.Errorf("got %+v", cfg)
 	}

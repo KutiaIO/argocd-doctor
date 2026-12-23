@@ -3,7 +3,6 @@ package rules
 import (
 	"fmt"
 	"sort"
-	"strconv"
 	"strings"
 
 	"github.com/KutiaIO/argocd-doctor/internal/model"
@@ -250,7 +249,7 @@ func othersAreFast(n int) string {
 
 // shallowClone suggests to fetch less history, which Argo CD can do from v3.3.
 func shallowClone(s *model.Snapshot, f *Finding, repo string) {
-	if !atLeastVersion(s.ArgoVersion, 3, 3) {
+	if !model.AtLeastVersion(s.ArgoVersion, 3, 3) {
 		f.Fix = "Reduce what each fetch transfers: move large files out of the repository, or split it. From v3.3, Argo CD can also clone without the history, with the depth option of the repository."
 		return
 	}
@@ -269,15 +268,4 @@ func gitEvidence(g model.GitRequests) string {
 		article = "An"
 	}
 	return fmt.Sprintf("%s %s takes %s s on average, over %s %s.", article, g.Type, Number(g.MeanSeconds), plural(g.Samples, "request", "requests"), period)
-}
-
-// atLeastVersion compares a version such as v3.6.7. An unknown one is not.
-func atLeastVersion(version string, major, minor int) bool {
-	parts := strings.SplitN(strings.TrimPrefix(version, "v"), ".", 3)
-	if len(parts) < 2 {
-		return false
-	}
-	a, err1 := strconv.Atoi(parts[0])
-	b, err2 := strconv.Atoi(parts[1])
-	return err1 == nil && err2 == nil && (a > major || a == major && b >= minor)
 }
