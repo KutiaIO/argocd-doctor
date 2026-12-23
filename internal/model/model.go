@@ -39,6 +39,7 @@ type Snapshot struct {
 	GitRequests  []GitRequests
 	ClusterNames map[string]string // server URL to cluster name
 	Logs         Logs
+	Inspection   Inspection
 	Warnings     []Warning
 }
 
@@ -57,6 +58,8 @@ type Application struct {
 	GeneratePaths  string // manifest-generate-paths annotation
 	Hydrated       bool   // uses spec.sourceHydrator
 	Sources        []Source
+	Server         string      // destination cluster, empty when only its name is known
+	Cluster        string      // destination cluster name, when the Application uses it
 	Managed        []GroupKind // types listed in status.resources
 	SelfHeal       bool        // automated sync with self-heal is on
 	LastSync       LastSync
@@ -73,6 +76,7 @@ type LastSync struct {
 // ResourceRef names one resource.
 type ResourceRef struct {
 	GroupKind GroupKind
+	Namespace string // empty for cluster-scoped resources
 	Name      string
 }
 

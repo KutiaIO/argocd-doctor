@@ -7,7 +7,7 @@ Find out why an Argo CD installation is slow. `argocd-doctor` measures it, shows
 - **Local.** No telemetry. It talks to your cluster and, if you ask, to your Prometheus.
 - **Works with AI clients.** The same binary is a local MCP server.
 
-This is an early version (v0.1). The thresholds are heuristics, so check each finding before you act on it.
+This is an early version (v0.2). The thresholds are heuristics, so check each finding before you act on it.
 
 ## What it checks
 
@@ -40,6 +40,7 @@ This scans one installation, in the `argocd` namespace (change it with `-n`). It
 | Option | Use |
 |---|---|
 | `--markdown report.md` | Also write the full report to a file |
+| `--inspect` | Also find which fields change and who changes them (see below) |
 | `--anonymize` | Replace the names of Applications, repositories, clusters, namespaces and paths |
 | `--since 6h` | Read more logs, and more Prometheus history (default `1h`) |
 | `--sample 30s` | Change the time between the two metric readings (default `1m`) |
@@ -47,7 +48,40 @@ This scans one installation, in the `argocd` namespace (change it with `-n`). It
 
 `argocd-doctor scan --help` lists the others. A scan exits with code 0 even when it finds problems.
 
-`--anonymize` keeps resource types, such as `example.com/Widget`, because the suggested YAML needs them.
+`--anonymize` keeps resource types, such as `example.com/Widget`, and field names, such as `.spec.replicas`, because the suggested YAML needs them. Keys that people choose, such as annotations, are replaced.
+
+### Find the field and who changes it
+
+```sh
+argocd-doctor scan --context prod --inspect
+```
+
+After the normal scan, this watches the problem resources for one more minute (change it with `--inspect-duration`):
+
+- **Rule 1** compares versions of the noisy resources. It names the fields that change and the program that writes them, and fills in the YAML. A field that is part of an applied manifest is never suggested.
+- **Rule 4** compares each disputed resource with what Argo CD last applied. It names the disputed field and the program that writes it, such as `kube-controller-manager` through the `scale` subresource for an autoscaler.
+
+The report has the names of fields and never their values. Secrets are not inspected.
+
+The program name comes from `metadata.managedFields`. Each program chooses its own, and it does not identify a person. For that, use the audit log of the cluster.
+
+`--inspect` needs `get`, `list` and `watch` on the types it looks at, which [`docs/rbac.yaml`](docs/rbac.yaml) does not include. The built-in `view` ClusterRole covers most Kubernetes types, without Secrets:
+
+```sh
+kubectl create clusterrolebinding argocd-doctor-inspect --clusterrole=view --serviceaccount=argocd:argocd-doctor
+```
+
+Custom types may need a role of their own. A type without permission is reported as not inspected, and the rest of the scan continues.
+
+For the other clusters that Argo CD manages, give a kubeconfig context for each one. The credentials that Argo CD uses are in Secrets, so they are never read:
+
+```sh
+argocd-doctor scan --context argocd --inspect \
+  --inspect-context https://eu.example.com=prod-eu \
+  --inspect-context https://us.example.com=prod-us
+```
+
+Before the `=` goes the cluster address, as Argo CD shows it.
 
 ### Metrics from Prometheus
 
@@ -77,7 +111,7 @@ All application controller pods are read, and their numbers are added up. If one
 }
 ```
 
-It has two tools: `scan`, which returns the same findings as the CLI, and `list_rules`. The flags choose the installation and the Prometheus address, and the AI cannot change them.
+It has two tools: `scan`, which returns the same findings as the CLI, and `list_rules`. The AI can ask `scan` to inspect too. The flags choose the installation and the Prometheus address, and the AI cannot change them.
 
 The server runs on your machine, but the findings go to the AI client. If the client uses a cloud model, the names of your Applications, repositories and clusters go to its provider. Add `--anonymize` to `args` if you do not want that.
 
@@ -91,9 +125,11 @@ Before v3.5, Argo CD only logs what triggered a refresh at `debug` level. Rules 
 
 ## Limits
 
-- Rule 1 knows which type is noisy, not which field changes. The YAML to ignore updates has a path for you to fill in.
+- Without `--inspect`, rule 1 knows which type is noisy but not which field changes. The YAML to ignore updates has a path for you to fill in.
 - Rule 2 estimates the impact. Argo CD has no metric for manifest generation by Application.
-- Rule 4 knows which resource is corrected, not which field or who changes it. It blames an autoscaler only when the same Application contains one, and says that this is a likely cause.
+- Without `--inspect`, rule 4 knows which resource is corrected, but not which field or who changes it. It blames an autoscaler only when the same Application contains one, and says that this is a likely cause.
+- `--inspect` only sees what happens while it watches. With server-side apply there is no record of what Argo CD applied, so rule 4 needs both programs to write during that time.
+- When an admission webhook changes a request, Kubernetes records the program that sent the request, not the webhook.
 - Rule 5 cannot see clusters that are assigned to a shard by hand, because that is stored in a Secret.
 - Logs only go back as far as the current log file of each pod. The report shows the period they really cover.
 

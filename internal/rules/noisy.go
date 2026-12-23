@@ -32,15 +32,8 @@ type noisyKind struct {
 	servers  []string
 }
 
-func (NoisyResource) Evaluate(s *model.Snapshot) Result {
-	if !s.Events.Available {
-		return skipped(s.Events.Reason)
-	}
-	var res Result
-	if !s.Config.Known {
-		res.Notes = append(res.Notes, "argocd-cm could not be read, so a suggestion may already be configured.")
-	}
-
+// noisyKinds returns the types above the thresholds, the noisiest first.
+func noisyKinds(s *model.Snapshot) []*noisyKind {
 	totals := map[string]float64{}
 	for _, e := range s.Events.Rates {
 		if !e.Excluded {
@@ -73,14 +66,24 @@ func (NoisyResource) Evaluate(s *model.Snapshot) Result {
 		}
 		return kinds[i].gk.String() < kinds[j].gk.String()
 	})
+	return kinds
+}
 
+func (NoisyResource) Evaluate(s *model.Snapshot) Result {
+	if !s.Events.Available {
+		return skipped(s.Events.Reason)
+	}
+	var res Result
+	if !s.Config.Known {
+		res.Notes = append(res.Notes, "argocd-cm could not be read, so a suggestion may already be configured.")
+	}
 	managedBy := map[model.GroupKind]int{}
 	for _, a := range s.Apps {
 		for _, gk := range a.Managed {
 			managedBy[gk]++
 		}
 	}
-	for _, k := range kinds {
+	for _, k := range noisyKinds(s) {
 		refreshes, apps := 0, 0
 		for _, a := range s.Logs.Apps {
 			if n := a.RefreshedBy[k.gk]; n > 0 {
@@ -115,13 +118,16 @@ func (NoisyResource) Evaluate(s *model.Snapshot) Result {
 		if managed > 0 {
 			f.Evidence = append(f.Evidence, fmt.Sprintf("%s this type, so it must not be excluded.", plural(managed, "Application manages", "Applications manage")))
 		}
-		suggestNoisyFix(&f, k, managed > 0, s.Config)
+		seen := observe(s, k)
+		f.Evidence = append(f.Evidence, seen.evidence...)
+		res.Notes = append(res.Notes, seen.notes...)
+		suggestNoisyFix(&f, k, managed > 0, s.Config, seen)
 		res.Findings = append(res.Findings, f)
 	}
 	return res
 }
 
-func suggestNoisyFix(f *Finding, k *noisyKind, managed bool, cfg model.Config) {
+func suggestNoisyFix(f *Finding, k *noisyKind, managed bool, cfg model.Config, seen observation) {
 	const healthNote = "Argo CD still reacts when the health of the resource changes."
 	switch {
 	case !managed && excludable(k.gk):
@@ -150,21 +156,43 @@ data:
 		f.Risk = "Low. " + healthNote
 	case !managed:
 		f.Fix = "This type belongs to the resources that workloads create, so excluding it would break the resource tree and health. " +
-			"Add the annotation to the template that creates it, together with an ignoreResourceUpdates rule for the type."
+			"Add the annotation to the template that creates it"
 		f.YAML = fmt.Sprintf(`# In the manifest that creates the %s, for example spec.template.metadata of a workload
 metadata:
   annotations:
     argocd.argoproj.io/ignore-resource-updates: "true"
----
-%s`, k.gk.Kind, ignoreUpdatesTemplate(k.gk))
-		f.Risk = "Low to medium. " + healthNote + " Changing a pod template restarts its pods."
-	case !cfg.IgnoreAllStatus && !cfg.IgnoreRules[k.gk]:
+`, k.gk.Kind)
+		if seen.alreadyIgnored {
+			f.Fix += ". Without it, Argo CD does not apply the ignoreResourceUpdates rules, which already cover the fields that changed."
+		} else {
+			f.Fix += ", together with an ignoreResourceUpdates rule for the type." + seen.coverage()
+			f.YAML += "---\n" + ignoreUpdatesYAML(k.gk, seen.fields)
+		}
+		f.Risk = "Low to medium. " + healthNote + " Changing a pod template restarts its pods." + seen.risk()
+	case seen.alreadyIgnored:
+		f.Fix = "There is nothing left to ignore in Argo CD: the updates seen only changed fields that it already ignores. " +
+			"They still have to be received and compared. To have fewer of them, make the program that writes them do it less often."
+		f.Risk = "Depends on that program. Nothing changes in Argo CD."
+	case !cfg.IgnoreAllStatus && !cfg.IgnoreRules[k.gk] && !seen.outsideStatus:
 		f.Fix = "Ignore changes that only touch the status of resources. Argo CD v3 does this by default; this installation does not."
 		f.YAML = "# argocd-cm\ndata:\n  resource.customizations.ignoreResourceUpdates.all: |\n    jsonPointers:\n      - /status\n"
-		f.Risk = "Low. " + healthNote + " If the changing field is outside status, this does not help."
+		f.Risk = "Low. " + healthNote
+		if len(seen.fields) == 0 {
+			f.Risk += " If the changing field is outside status, this does not help."
+		}
+	case len(seen.fields) > 0:
+		f.Fix = "Ignore the fields that keep changing." + seen.coverage()
+		f.YAML = ignoreUpdatesYAML(k.gk, seen.fields)
+		if cfg.IgnoreRules[k.gk] {
+			f.Fix += " A rule for this type already exists, so add these fields to it."
+		}
+		f.Risk = "Low to medium. " + healthNote + " A real change to an ignored field is only noticed at the next periodic refresh." + seen.risk()
+	case seen.applied:
+		f.Fix = "The fields that keep changing are part of applied manifests, so Argo CD should not ignore them. Find out why the programs above write them. If Argo CD is one of them, see rule 4."
+		f.Risk = "Depends on what those programs do. Nothing changes in Argo CD."
 	default:
-		f.Fix = "Find the field that keeps changing, by comparing two copies of the resource taken a minute apart, and ignore it."
-		f.YAML = ignoreUpdatesTemplate(k.gk)
+		f.Fix = "Find the field that keeps changing, and ignore it. Run the scan with --inspect to find it."
+		f.YAML = ignoreUpdatesYAML(k.gk, nil)
 		if cfg.IgnoreRules[k.gk] {
 			f.Fix += " A rule for this type already exists, so add the field to it."
 		}

@@ -26,9 +26,10 @@ type ScanFunc func(context.Context, collect.Options, bool) (*scan.Report, error)
 // ScanInput has only what is safe for an AI to choose. The cluster, the
 // Prometheus address and its token are fixed when the server starts.
 type ScanInput struct {
-	SinceMinutes  int   `json:"since_minutes,omitempty" jsonschema:"minutes of controller logs, and of Prometheus history, to read; from 1 to 1440"`
-	SampleSeconds int   `json:"sample_seconds,omitempty" jsonschema:"seconds between the two readings of the metrics endpoints, from 5 to 300; not used with Prometheus"`
-	Anonymize     *bool `json:"anonymize,omitempty" jsonschema:"replace names of Applications, repositories and clusters with placeholders"`
+	SinceMinutes   int   `json:"since_minutes,omitempty" jsonschema:"minutes of controller logs, and of Prometheus history, to read; from 1 to 1440"`
+	SampleSeconds  int   `json:"sample_seconds,omitempty" jsonschema:"seconds between the two readings of the metrics endpoints, from 5 to 300; not used with Prometheus"`
+	InspectSeconds int   `json:"inspect_seconds,omitempty" jsonschema:"seconds, from 5 to 600, to watch the problem resources after the scan, to find which fields change and which programs change them. Reads those resources, but returns only field names, never values. Try 60. Use it when a finding needs the field or the program."`
+	Anonymize      *bool `json:"anonymize,omitempty" jsonschema:"replace names of Applications, repositories and clusters with placeholders"`
 }
 
 // RulesOutput is the result of list_rules.
@@ -68,6 +69,12 @@ func New(version string, defaults collect.Options, anonymize bool, run ScanFunc)
 				return nil, nil, fmt.Errorf("sample_seconds must be from 5 to 300")
 			}
 			opts.Sample = time.Duration(in.SampleSeconds) * time.Second
+		}
+		if in.InspectSeconds != 0 {
+			if in.InspectSeconds < 5 || in.InspectSeconds > 600 {
+				return nil, nil, fmt.Errorf("inspect_seconds must be from 5 to 600")
+			}
+			opts.Inspect = time.Duration(in.InspectSeconds) * time.Second
 		}
 		r, err := run(ctx, opts, anonymize || (in.Anonymize != nil && *in.Anonymize))
 		if err != nil {

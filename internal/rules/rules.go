@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"sigs.k8s.io/yaml"
+
 	"github.com/hmizael/argocd-doctor/internal/model"
 )
 
@@ -154,11 +156,43 @@ func customizationName(gk model.GroupKind) string {
 	return gk.Group + "_" + gk.Kind
 }
 
-func ignoreUpdatesTemplate(gk model.GroupKind) string {
-	return fmt.Sprintf(`# argocd-cm. Replace the path with the field that keeps changing.
+// ignoreUpdatesYAML ignores the fields, or has a placeholder when none is known.
+func ignoreUpdatesYAML(gk model.GroupKind, fields []model.FieldPath) string {
+	comment := "# argocd-cm"
+	if len(fields) == 0 {
+		comment = "# argocd-cm. Replace the path with the field that keeps changing."
+	}
+	return fmt.Sprintf(`%s
 data:
   resource.customizations.ignoreResourceUpdates.%s: |
-    jsonPointers:
-      - /REPLACE/WITH/FIELD
-`, customizationName(gk))
+%s`, comment, customizationName(gk), indent(4, ignoredFields(fields)))
+}
+
+// ignoredFields writes fields the way Argo CD expects them, in both
+// ignoreResourceUpdates and ignoreDifferences.
+func ignoredFields(fields []model.FieldPath) string {
+	var out struct {
+		JSONPointers []string `json:"jsonPointers,omitempty"`
+		JQ           []string `json:"jqPathExpressions,omitempty"`
+	}
+	for _, f := range fields {
+		if pointer, ok := f.Pointer(); ok {
+			out.JSONPointers = append(out.JSONPointers, pointer)
+		} else {
+			out.JQ = append(out.JQ, f.String())
+		}
+	}
+	if len(fields) == 0 {
+		out.JSONPointers = []string{"/REPLACE/WITH/FIELD"}
+	}
+	data, err := yaml.Marshal(out)
+	if err != nil {
+		panic(err) // strings always marshal
+	}
+	return string(data)
+}
+
+func indent(n int, text string) string {
+	prefix := strings.Repeat(" ", n)
+	return prefix + strings.ReplaceAll(strings.TrimRight(text, "\n"), "\n", "\n"+prefix) + "\n"
 }

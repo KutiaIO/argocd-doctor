@@ -59,6 +59,16 @@ func troubled() *model.Snapshot {
 		s.Apps = append(s.Apps, app)
 		s.Logs.Apps[app.Key()] = a
 	}
+	op := model.Writer{Manager: "acme-operator"}
+	key := model.FieldPath{"metadata", "annotations", "acme.com/tick"}
+	s.Inspection = model.Inspection{Requested: true, Duration: time.Minute,
+		Kinds: []model.KindInspection{
+			{Server: server, GroupKind: widget, Updates: 10, Objects: 1, Patterns: []model.UpdatePattern{{Count: 10, Fields: []model.FieldChange{{Path: key, Writer: op}}}}},
+		},
+		Resources: []model.ResourceInspection{
+			{App: "acme-argocd/acme-app-5", Server: server, Ref: model.ResourceRef{GroupKind: deployment, Namespace: "acme-ns", Name: "acme-web"},
+				Drifted: []model.FieldChange{{Path: model.FieldPath{"spec", "template", "metadata", "labels", "acme"}, Writer: op}}},
+		}}
 	return s
 }
 
@@ -85,6 +95,11 @@ func TestAnonymizedReportHasNoNames(t *testing.T) {
 	}
 	if i := bytes.Index(bytes.ToLower(data), []byte(secretWord)); i >= 0 {
 		t.Errorf("a name leaked: ...%s...", data[max(0, i-80):min(len(data), i+80)])
+	}
+	for _, want := range []string{".metadata.annotations[", "program-001", "key-001"} {
+		if !strings.Contains(string(data), want) {
+			t.Errorf("missing %s", want)
+		}
 	}
 	if !hidden.Anonymized || !strings.Contains(string(data), "Widget") {
 		t.Error("the resource type must stay readable")

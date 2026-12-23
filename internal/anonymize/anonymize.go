@@ -51,13 +51,21 @@ func Snapshot(snap *model.Snapshot) {
 
 	namespaces[snap.Namespace] = true
 	for _, a := range snap.Apps {
+		clusters[a.Server], clusters[a.Cluster] = true, true
 		apps[a.Name], namespaces[a.Namespace], appSets[a.ApplicationSet] = true, true, true
 		for _, s := range a.Sources {
 			repos[s.RepoURL], paths[s.Path], revisions[s.TargetRevision] = true, true, true
 		}
 		for _, r := range a.LastSync.Resources {
 			resources[r.Name] = true
+			namespaces[r.Namespace] = true
 		}
+	}
+	for _, k := range snap.Inspection.Kinds {
+		clusters[k.Server] = true
+	}
+	for _, r := range snap.Inspection.Resources {
+		clusters[r.Server], resources[r.Ref.Name], namespaces[r.Ref.Namespace] = true, true, true
 	}
 	for _, s := range snap.AppSets {
 		appSets[s.Name], namespaces[s.Namespace] = true, true
@@ -94,6 +102,7 @@ func Snapshot(snap *model.Snapshot) {
 	for i := range snap.Apps {
 		a := &snap.Apps[i]
 		a.Name, a.Namespace, a.ApplicationSet = app.get(a.Name), namespace.get(a.Namespace), appSet.get(a.ApplicationSet)
+		a.Server, a.Cluster = cluster.get(a.Server), cluster.get(a.Cluster)
 		if strings.TrimSpace(a.GeneratePaths) != "" {
 			a.GeneratePaths = "path"
 		}
@@ -114,7 +123,8 @@ func Snapshot(snap *model.Snapshot) {
 			}
 		}
 		for j := range a.LastSync.Resources {
-			a.LastSync.Resources[j].Name = resource.get(a.LastSync.Resources[j].Name)
+			r := &a.LastSync.Resources[j]
+			r.Name, r.Namespace = resource.get(r.Name), namespace.get(r.Namespace)
 		}
 	}
 	for i := range snap.AppSets {
@@ -145,6 +155,10 @@ func Snapshot(snap *model.Snapshot) {
 			snap.Shards[i].Clusters[j] = cluster.get(c)
 		}
 	}
+	inspection(&snap.Inspection, func(key string) string {
+		ns, name, _ := strings.Cut(key, "/")
+		return namespace.get(ns) + "/" + app.get(name)
+	}, cluster, resource, namespace)
 	for i := range snap.Warnings {
 		snap.Warnings[i].Detail = ""
 	}

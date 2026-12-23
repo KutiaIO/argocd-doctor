@@ -114,19 +114,26 @@ func healFinding(s *model.Snapshot, app model.Application, haveLogs bool) (Findi
 		f.Evidence = append(f.Evidence, "The last self-heal corrected: "+strings.Join(shown, ", ")+".")
 	}
 
-	group, kind := target.Group, target.Kind
-	pointer := "/REPLACE/WITH/FIELD"
+	seen := conflicts(s, key)
+	f.Evidence = append(f.Evidence, seen.evidence...)
+	ignored := []ignoredResource{{target, nil}}
 	comment := "# Replace the path with the field shown as different in the Argo CD diff.\n"
 	switch {
+	case len(seen.ignored) > 0:
+		ignored, comment = seen.ignored, ""
+		f.Fix = "Choose one owner for these fields. Either stop the other program from writing them, or remove them from Git. The YAML is a third option: Argo CD ignores the fields."
+		if seen.scaled {
+			f.Fix = "Let whatever scales the workload, such as an autoscaler, own the number of replicas. The best fix is to remove spec.replicas from the manifest in Git. The YAML is the alternative."
+		}
 	case hpa:
-		pointer, comment = "/spec/replicas", ""
+		ignored[0].fields, comment = []model.FieldPath{{"spec", "replicas"}}, ""
 		f.Evidence = append(f.Evidence, "The same Application has a HorizontalPodAutoscaler, which also sets the number of replicas. This is the likely cause, not a proven one.")
 		f.Fix = "Let the autoscaler own the number of replicas. The best fix is to remove spec.replicas from the manifest in Git. The YAML is the alternative."
-	case kind == "":
-		kind = "REPLACE_WITH_KIND"
+	case target.Kind == "":
+		ignored[0].kind.Kind = "REPLACE_WITH_KIND"
 		f.Fix = "Find what changes the resource, then either stop it or tell Argo CD to ignore that field."
 	default:
-		f.Fix = "Another controller changes this resource. The collected data does not say which field or which controller: the Argo CD diff shows the field, and metadata.managedFields shows who writes it. Then either stop that controller or ignore the field."
+		f.Fix = "Another controller changes this resource. The collected data does not say which field or which controller. Run the scan with --inspect to find them, or look at the Argo CD diff and at metadata.managedFields. Then either stop that controller or ignore the field."
 	}
 	f.YAML = fmt.Sprintf(`%sapiVersion: argoproj.io/v1alpha1
 kind: Application
@@ -135,14 +142,10 @@ metadata:
   namespace: %s
 spec:
   ignoreDifferences:
-    - group: %q
-      kind: %s
-      jsonPointers:
-        - %s
-  syncPolicy:
+%s  syncPolicy:
     syncOptions:
       - RespectIgnoreDifferences=true
-`, comment, app.Name, app.Namespace, group, kind, pointer)
+`, comment, app.Name, app.Namespace, ignoreDifferencesYAML(ignored))
 	f.Risk = "Medium. Argo CD stops showing and correcting drift in the ignored field, including unwanted changes."
 	if app.ApplicationSet != "" {
 		f.Risk += " An ApplicationSet creates this Application, so make the change in its template."
