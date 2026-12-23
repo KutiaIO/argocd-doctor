@@ -3,7 +3,7 @@ package anonymize
 import (
 	"fmt"
 
-	"github.com/hmizael/argocd-doctor/internal/model"
+	"github.com/KutiaIO/argocd-doctor/internal/model"
 )
 
 // capacity replaces pod names, which can start with the name of a release. The

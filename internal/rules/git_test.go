@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hmizael/argocd-doctor/internal/model"
+	"github.com/KutiaIO/argocd-doctor/internal/model"
 )
 
 func git(repo, kind string, mean float64) model.GitRequests {

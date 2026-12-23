@@ -6,7 +6,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/hmizael/argocd-doctor/internal/model"
+	"github.com/KutiaIO/argocd-doctor/internal/model"
 )
 
 // Thresholds of rule 2, in Applications without the annotation per repository.

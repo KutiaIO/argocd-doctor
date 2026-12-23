@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hmizael/argocd-doctor/internal/model"
+	"github.com/KutiaIO/argocd-doctor/internal/model"
 )
 
 func slowApp(level int, ms float64) (*model.Snapshot, *model.AppActivity) {

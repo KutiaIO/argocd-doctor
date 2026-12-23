@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hmizael/argocd-doctor/internal/rules"
-	"github.com/hmizael/argocd-doctor/internal/scan"
+	"github.com/KutiaIO/argocd-doctor/internal/rules"
+	"github.com/KutiaIO/argocd-doctor/internal/scan"
 )
 
 func finding(subject string, value float64, unit string) rules.Finding {
