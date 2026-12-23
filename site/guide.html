@@ -15,14 +15,15 @@
 <meta property="og:image:alt" content="argocd-doctor: find out why your Argo CD is slow">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="preload" href="fonts/space-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/poppins-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/poppins-600.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/site.css">
 </head>
 <body>
 <a class="skip" href="#main">Skip to the content</a>
 <header class="top">
 <div class="in">
-<a class="logo" href="./"><img src="favicon.svg" alt="" width="32" height="32">argocd-doctor</a>
+<a class="logo" href="./"><img src="favicon.svg" alt="" width="32" height="32"><span>argocd-doctor <small>by Kutia</small></span></a>
 <nav aria-label="Main">
 <a href="rules.html">Rules</a>
 <a href="guide.html" aria-current="page">Guide</a>
@@ -54,7 +55,7 @@
 <section id="install" aria-labelledby="install-title">
 <h2 id="install-title">Install</h2>
 <p>argocd-doctor is a single executable, with nothing else to install. Download the one for your system from the <a href="https://github.com/KutiaIO/argocd-doctor/releases/latest">latest release</a>.</p>
-<div class="scroll"><table class="stack">
+<div class="scroll box"><table class="stack">
 <thead><tr><th scope="col">System</th><th scope="col">File</th></tr></thead>
 <tbody>
 <tr><th scope="row">Linux, x86-64</th><td><code class="nb">argocd-doctor-linux-amd64</code></td></tr>
@@ -75,7 +76,7 @@ chmod +x argocd-doctor
 <h2 id="scan-title">Scan</h2>
 <div class="code"><pre tabindex="0"><code>argocd-doctor scan --context prod</code></pre></div>
 <p>This scans one installation, in the <code class="nb">argocd</code> namespace. Change it with <code class="nb">-n</code>. It takes a little over a minute, because it reads the metrics twice to calculate rates.</p>
-<div class="scroll"><table class="stack">
+<div class="scroll box"><table class="stack">
 <thead><tr><th scope="col">Option</th><th scope="col">Use</th></tr></thead>
 <tbody>
 <tr><th scope="row"><code class="nb">--markdown report.md</code></th><td>Also write the full report to a file</td></tr>
@@ -132,7 +133,7 @@ argocd-doctor compare before.json after.json</code></pre></div>
 <section id="ci" aria-labelledby="ci-title">
 <h2 id="ci-title">Run it in CI</h2>
 <div class="code"><pre tabindex="0"><code>argocd-doctor scan --output json --fail-on high &gt; report.json</code></pre></div>
-<div class="scroll"><table class="stack">
+<div class="scroll box"><table class="stack">
 <thead><tr><th scope="col">Exit code</th><th scope="col">Meaning</th></tr></thead>
 <tbody>
 <tr><th scope="row">0</th><td>The scan worked. Without <code class="nb">--fail-on</code>, this is also the code when there are findings</td></tr>
