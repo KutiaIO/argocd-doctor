@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>argocd-doctor guide</title>
+<meta name="description" content="Install argocd-doctor, scan an Argo CD installation, find who changes a field, compare two scans, and run it in CI or from an AI client.">
+<link rel="canonical" href="https://kutiaio.github.io/argocd-doctor/guide.html">
+<meta property="og:type" content="website">
+<meta property="og:title" content="argocd-doctor guide">
+<meta property="og:description" content="Install argocd-doctor, scan an Argo CD installation, find who changes a field, compare two scans, and run it in CI or from an AI client.">
+<meta property="og:url" content="https://kutiaio.github.io/argocd-doctor/guide.html">
+<meta property="og:image" content="https://kutiaio.github.io/argocd-doctor/social.png">
+<meta property="og:image:alt" content="argocd-doctor: find out why your Argo CD is slow">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/space-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="top">
+<div class="in">
+<a class="logo" href="./"><img src="favicon.svg" alt="" width="32" height="32">argocd-doctor</a>
+<nav aria-label="Main">
+<a href="rules.html">Rules</a>
+<a href="guide.html" aria-current="page">Guide</a>
+<a href="https://github.com/KutiaIO/argocd-doctor">GitHub</a>
+</nav>
+</div>
+</header>
+<main id="main">
+<div class="band"><div class="in">
+<div class="head">
+<h1>Guide</h1>
+<p class="lead">From the download to a second scan that shows whether the fix worked.</p>
+</div>
+<div class="page">
+<nav class="toc" aria-label="Guide"><ul>
+<li><a href="#install">Install</a></li>
+<li><a href="#scan">Scan</a></li>
+<li><a href="#permissions">Permissions</a></li>
+<li><a href="#inspect">Find the field and who changes it</a></li>
+<li><a href="#compare">Check if a fix worked</a></li>
+<li><a href="#ci">Run it in CI</a></li>
+<li><a href="#prometheus">Metrics from Prometheus</a></li>
+<li><a href="#ai-clients">Use it from an AI client</a></li>
+<li><a href="#versions">Supported versions</a></li>
+<li><a href="#limits">Limits</a></li>
+<li><a href="#add-a-rule">Add a rule</a></li>
+</ul></nav>
+<div class="doc">
+<section id="install" aria-labelledby="install-title">
+<h2 id="install-title">Install</h2>
+<p>argocd-doctor is a single executable, with nothing else to install. Download the one for your system from the <a href="https://github.com/KutiaIO/argocd-doctor/releases/latest">latest release</a>.</p>
+<div class="scroll"><table class="stack">
+<thead><tr><th scope="col">System</th><th scope="col">File</th></tr></thead>
+<tbody>
+<tr><th scope="row">Linux, x86-64</th><td><code class="nb">argocd-doctor-linux-amd64</code></td></tr>
+<tr><th scope="row">macOS, Apple silicon</th><td><code>argocd-doctor-darwin-arm64</code></td></tr>
+<tr><th scope="row">macOS, Intel</th><td><code>argocd-doctor-darwin-amd64</code></td></tr>
+<tr><th scope="row">Windows, x86-64</th><td><code>argocd-doctor-windows-amd64.exe</code></td></tr>
+</tbody>
+</table></div>
+<p>On Linux, for example:</p>
+<div class="code"><pre tabindex="0"><code>curl -fLo argocd-doctor https://github.com/KutiaIO/argocd-doctor/releases/latest/download/argocd-doctor-linux-amd64
+chmod +x argocd-doctor
+./argocd-doctor --version</code></pre></div>
+<p>The release also has a <code class="nb">checksums.txt</code>, to check the file that you downloaded.</p>
+<p>To build it yourself, use Go 1.27 or later, from a copy of the repository:</p>
+<div class="code"><pre tabindex="0"><code>go build -o argocd-doctor ./cmd/argocd-doctor</code></pre></div>
+</section>
+<section id="scan" aria-labelledby="scan-title">
+<h2 id="scan-title">Scan</h2>
+<div class="code"><pre tabindex="0"><code>argocd-doctor scan --context prod</code></pre></div>
+<p>This scans one installation, in the <code class="nb">argocd</code> namespace. Change it with <code class="nb">-n</code>. It takes a little over a minute, because it reads the metrics twice to calculate rates.</p>
+<div class="scroll"><table class="stack">
+<thead><tr><th scope="col">Option</th><th scope="col">Use</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code class="nb">--markdown report.md</code></th><td>Also write the full report to a file</td></tr>
+<tr><th scope="row"><code class="nb">--inspect</code></th><td>Also find <a href="#inspect">which fields change and who changes them</a></td></tr>
+<tr><th scope="row"><code class="nb">--output json</code></th><td>Print the report as JSON</td></tr>
+<tr><th scope="row"><code class="nb">--fail-on high</code></th><td>Exit with code 2 when a finding is this severe, or more: <code class="nb">low</code>, <code class="nb">medium</code> or <code class="nb">high</code></td></tr>
+<tr><th scope="row"><code class="nb">--anonymize</code></th><td>Replace the names of Applications, repositories, clusters, namespaces and paths</td></tr>
+<tr><th scope="row"><code class="nb">--since 6h</code></th><td>Read more logs, and more Prometheus history. The default is <code class="nb">1h</code></td></tr>
+<tr><th scope="row"><code class="nb">--sample 30s</code></th><td>Change the time between the two metric readings. The default is <code class="nb">1m</code></td></tr>
+<tr><th scope="row"><code class="nb">--prometheus-url URL</code></th><td>Read <a href="#prometheus">metrics from Prometheus</a> instead of the pods</td></tr>
+</tbody>
+</table></div>
+<p><code class="nb">argocd-doctor scan --help</code> lists the others. If the controller has several shards, all of them are read and their numbers are added up.</p>
+<p><code class="nb">--anonymize</code> keeps resource types and field names, because the suggested YAML needs them.</p>
+</section>
+<section id="permissions" aria-labelledby="permissions-title">
+<h2 id="permissions-title">Permissions</h2>
+<p>The tool only sends <code class="nb">GET</code> requests to Kubernetes, and its client blocks requests for Secrets. It uses your kubeconfig, or a service account with only the permissions it needs:</p>
+<div class="code"><pre tabindex="0"><code>kubectl apply -f https://raw.githubusercontent.com/KutiaIO/argocd-doctor/main/docs/rbac.yaml</code></pre></div>
+<p>Read <a href="https://github.com/KutiaIO/argocd-doctor/blob/main/docs/rbac.yaml">the manifest</a> first. It assumes that Argo CD runs in the <code class="nb">argocd</code> namespace, and gives access to:</p>
+<ul>
+<li>Pods, their logs and their metrics endpoints</li>
+<li>The ConfigMaps <code class="nb">argocd-cm</code> and <code class="nb">argocd-cmd-params-cm</code>, and no other</li>
+<li>Applications and ApplicationSets</li>
+</ul>
+</section>
+<section id="inspect" aria-labelledby="inspect-title">
+<h2 id="inspect-title">Find the field and who changes it</h2>
+<div class="code"><pre tabindex="0"><code>argocd-doctor scan --context prod --inspect</code></pre></div>
+<p>After the normal scan, this watches the problem resources for one more minute. Change it with <code class="nb">--inspect-duration</code>.</p>
+<ul>
+<li><strong>Noisy resource:</strong> names the fields that change and the program that writes them, and fills in the YAML. A field that is part of an applied manifest is never suggested.</li>
+<li><strong>Self-heal conflict:</strong> names the disputed field and the program that writes it, such as <code class="nb">kube-controller-manager</code> for an autoscaler.</li>
+</ul>
+<p>The report has the names of fields and never their values. The program name comes from <code class="nb">metadata.managedFields</code>, so it does not identify a person.</p>
+<p><code class="nb">--inspect</code> needs <code class="nb">get</code>, <code class="nb">list</code> and <code class="nb">watch</code> on the types it looks at. The built-in <code class="nb">view</code> ClusterRole covers most of them, without Secrets:</p>
+<div class="code"><pre tabindex="0"><code>kubectl create clusterrolebinding argocd-doctor-inspect --clusterrole=view --serviceaccount=argocd:argocd-doctor</code></pre></div>
+<p>The credentials that Argo CD uses for other clusters are in Secrets, so they are never read. Give a kubeconfig context for each cluster instead:</p>
+<div class="code"><pre tabindex="0"><code>argocd-doctor scan --context argocd --inspect \
+  --inspect-context https://eu.example.com=prod-eu \
+  --inspect-context https://us.example.com=prod-us</code></pre></div>
+</section>
+<section id="compare" aria-labelledby="compare-title">
+<h2 id="compare-title">Check if a fix worked</h2>
+<p>Save a scan before and after the change, then compare them:</p>
+<div class="code"><pre tabindex="0"><code>argocd-doctor scan --context prod --output json &gt; before.json
+# Apply the fix, and wait for at least the period of --since (1h by default).
+argocd-doctor scan --context prod --output json &gt; after.json
+argocd-doctor compare before.json after.json</code></pre></div>
+<p>It shows how the load changed, and which findings were resolved, are still there or are new. A change of less than 10% counts as the same. If a rule had no data in one of the scans, its findings are never reported as resolved.</p>
+<p>When a full queue starts to drain, Argo CD does more work at the same time, so the other load numbers can go up. Look at the wait for a reconciliation in that case.</p>
+<p><code class="nb">compare</code> refuses anonymized reports, because the same placeholder can mean another name in each scan.</p>
+</section>
+<section id="ci" aria-labelledby="ci-title">
+<h2 id="ci-title">Run it in CI</h2>
+<div class="code"><pre tabindex="0"><code>argocd-doctor scan --output json --fail-on high &gt; report.json</code></pre></div>
+<div class="scroll"><table class="stack">
+<thead><tr><th scope="col">Exit code</th><th scope="col">Meaning</th></tr></thead>
+<tbody>
+<tr><th scope="row">0</th><td>The scan worked. Without <code class="nb">--fail-on</code>, this is also the code when there are findings</td></tr>
+<tr><th scope="row">1</th><td>The scan itself failed</td></tr>
+<tr><th scope="row">2</th><td>A finding is as severe as <code class="nb">--fail-on</code>, or more</td></tr>
+</tbody>
+</table></div>
+<p>A skipped rule does not make the scan fail, but a warning goes to stderr. The JSON has a <code class="nb">schemaVersion</code>, which only changes when a field is renamed, removed or gets another meaning.</p>
+</section>
+<section id="prometheus" aria-labelledby="prometheus-title">
+<h2 id="prometheus-title">Metrics from Prometheus</h2>
+<div class="code"><pre tabindex="0"><code>argocd-doctor scan --prometheus-url http://localhost:9090 \
+  --prometheus-selector 'cluster="prod"' --since 6h</code></pre></div>
+<p>If several Argo CD installations send metrics to the same Prometheus, choose one with <code class="nb">--prometheus-selector</code>. The scan stops instead of mixing them. Use <code class="nb">--prometheus-token-file</code> if Prometheus needs a bearer token.</p>
+</section>
+<section id="ai-clients" aria-labelledby="ai-clients-title">
+<h2 id="ai-clients-title">Use it from an AI client</h2>
+<p><code class="nb">argocd-doctor mcp</code> is an MCP server over stdin and stdout. Most clients take a configuration like this:</p>
+<div class="code"><pre tabindex="0"><code>{
+  "mcpServers": {
+    "argocd-doctor": {
+      "command": "/path/to/argocd-doctor",
+      "args": ["mcp", "--context", "prod"]
+    }
+  }
+}</code></pre></div>
+<p>It has two tools: <code class="nb">scan</code>, which returns the same findings as the command line, and <code class="nb">list_rules</code>. The flags choose the installation, and the AI cannot change them.</p>
+<p><strong>The findings go to the AI client.</strong> If it uses a cloud model, the names of your Applications, repositories and clusters go to its provider. Add <code class="nb">--anonymize</code> to <code class="nb">args</code> if you do not want that.</p>
+<p>Some clients stop waiting after a minute. If that happens, add <code class="nb">"--sample", "20s"</code> to <code class="nb">args</code>.</p>
+</section>
+<section id="versions" aria-labelledby="versions-title">
+<h2 id="versions-title">Supported versions</h2>
+<p>Metrics, log messages and settings were checked in the source code of Argo CD v2.14.21, v3.4.19, v3.5.13 and v3.6.7. Scans were tested in kind with v2.14.21 and v3.6.7. JSON and text logs both work.</p>
+<p>Before v3.5, Argo CD only logs what triggered a refresh at <code class="nb">debug</code> level. Rules 1 and 3 still work at <code class="nb">info</code>, but cannot name the cause.</p>
+</section>
+<section id="limits" aria-labelledby="limits-title">
+<h2 id="limits-title">Limits</h2>
+<ul>
+<li>Without <code class="nb">--inspect</code>, rule 1 knows which type is noisy but not which field changes, and rule 4 knows which resource is corrected but not who changes it.</li>
+<li><code class="nb">--inspect</code> only sees what happens while it watches.</li>
+<li>Rule 2 estimates the impact, because Argo CD has no metric for manifest generation by Application.</li>
+<li>Rule 5 cannot see clusters that are assigned to a shard by hand, because that is stored in a Secret.</li>
+<li>Rule 6 uses averages, so it can miss short peaks. It does not count the CPU of Helm, Kustomize and other child processes.</li>
+<li>Logs only go back as far as the current log file of each pod. The report shows the period they really cover.</li>
+</ul>
+<p>The <a href="https://github.com/KutiaIO/argocd-doctor/blob/main/README.md#limits">README</a> has the full list.</p>
+</section>
+<section id="add-a-rule" aria-labelledby="add-a-rule-title">
+<h2 id="add-a-rule-title">Add a rule</h2>
+<p>Implement the <code class="nb">Rule</code> interface of <a href="https://github.com/KutiaIO/argocd-doctor/blob/main/internal/rules/rules.go"><code class="nb">internal/rules/rules.go</code></a> in a new file, and add it to <code class="nb">All</code>. A rule receives a snapshot and returns findings, so tests need no cluster. Every rule needs tests, including one where there is no problem.</p>
+<div class="code"><pre tabindex="0"><code>go test ./...</code></pre></div>
+</section>
+</div>
+</div>
+</div></div>
+</main>
+<footer>
+<div class="in">
+<p>Open source, under the <a href="https://github.com/KutiaIO/argocd-doctor/blob/main/LICENSE">Apache 2.0 license</a>. Not affiliated with the Argo project.</p>
+<nav aria-label="Project">
+<a href="https://github.com/KutiaIO/argocd-doctor/releases">Releases</a>
+<a href="https://github.com/KutiaIO/argocd-doctor/blob/main/CHANGELOG.md">Changelog</a>
+<a href="https://github.com/KutiaIO/argocd-doctor/issues">Report a problem</a>
+<a href="https://github.com/KutiaIO/argocd-doctor/blob/main/SECURITY.md">Security</a>
+<a href="https://github.com/KutiaIO/argocd-doctor/blob/main/CONTRIBUTING.md">Contribute</a>
+</nav>
+</div>
+</footer>
+<script src="js/copy.js" defer></script>
+</body>
+</html>

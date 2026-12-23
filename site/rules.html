@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>The nine rules of argocd-doctor</title>
+<meta name="description" content="What each rule of argocd-doctor looks for in a slow Argo CD, when it reports a problem, and an example of the finding with its fix and risk.">
+<link rel="canonical" href="https://kutiaio.github.io/argocd-doctor/rules.html">
+<meta property="og:type" content="website">
+<meta property="og:title" content="The nine rules of argocd-doctor">
+<meta property="og:description" content="What each rule of argocd-doctor looks for in a slow Argo CD, when it reports a problem, and an example of the finding with its fix and risk.">
+<meta property="og:url" content="https://kutiaio.github.io/argocd-doctor/rules.html">
+<meta property="og:image" content="https://kutiaio.github.io/argocd-doctor/social.png">
+<meta property="og:image:alt" content="argocd-doctor: find out why your Argo CD is slow">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/space-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="top">
+<div class="in">
+<a class="logo" href="./"><img src="favicon.svg" alt="" width="32" height="32">argocd-doctor</a>
+<nav aria-label="Main">
+<a href="rules.html" aria-current="page">Rules</a>
+<a href="guide.html">Guide</a>
+<a href="https://github.com/KutiaIO/argocd-doctor">GitHub</a>
+</nav>
+</div>
+</header>
+<main id="main">
+<div class="band"><div class="in">
+<div class="head">
+<h1>The nine rules</h1>
+<p class="lead">Every scan runs all of them. The thresholds are heuristics, because Argo CD documents no limits for these numbers, so check each finding before you act on it.</p>
+<p class="lead">The examples are what the tool prints for sample data. A rule that lacks data is reported as <code>SKIPPED</code>, with the reason, and never as “no problem found”.</p>
+</div>
+<div class="page">
+<nav class="toc" aria-label="Rules"><ul>
+<li><a href="#noisy-resource">1. Noisy resource</a></li>
+<li><a href="#monorepo-without-path-filter">2. Monorepo without path filter</a></li>
+<li><a href="#outlier-application">3. Outlier Application</a></li>
+<li><a href="#self-heal-conflict">4. Self-heal conflict</a></li>
+<li><a href="#unbalanced-shards">5. Unbalanced shards</a></li>
+<li><a href="#capacity">6. Capacity and high availability</a></li>
+<li><a href="#slow-git">7. Slow Git</a></li>
+<li><a href="#reconciliation-too-frequent">8. Reconciliation too frequent</a></li>
+<li><a href="#oversized-application">9. Oversized Application</a></li>
+</ul></nav>
+<div class="doc">
+<section id="noisy-resource" aria-labelledby="noisy-resource-title">
+<h2 id="noisy-resource-title">1. Noisy resource</h2>
+<p>Resource types that send so many events that the controller stays busy.</p>
+<p>Every change to a watched resource reaches the application controller as an event. Some types, such as reports written by a policy engine, change all the time and matter to no Application.</p>
+<dl class="when">
+<dt>Reports when</dt><dd>A type sends 30 events/min or more and is at least 20% of the events of its cluster, or it sends 300 events/min or more.</dd>
+<dt>Needs</dt><dd>Controller metrics</dd>
+<dt>With <code>--inspect</code></dt><dd>Can also name the field that changes and the program that writes it.</dd>
+</dl>
+<div class="finding">
+<p class="kind">Example finding, severity <span class="sev high">high</span></p>
+<h3>wgpolicyk8s.io/PolicyReport generates 846 events/min</h3>
+<h4>Evidence</h4>
+<ul>
+<li>846 events/min in cluster prod-eu (https://eu.example.com), 87% of its events (controller endpoints, over 1m).</li>
+</ul>
+<h4>Impact</h4>
+<p>The controller processes every one of these events, even those that change nothing in an Application.</p>
+<h4>Fix</h4>
+<p>Exclude the type, so that Argo CD stops watching it.</p>
+<div class="code"><pre tabindex="0"><code># argocd-cm. Add this entry to the resource.exclusions list that you already
+# have. Replacing the list would drop its other entries.
+data:
+  resource.exclusions: |
+    - apiGroups:
+        - "wgpolicyk8s.io"
+      kinds:
+        - "PolicyReport"
+      clusters:
+        - "https://eu.example.com"</code></pre></div>
+<h4>Risk of the fix</h4>
+<p>Medium. The type disappears from the resource tree in the UI, and Applications can no longer deploy it. No Application lists it today, but check that none of them creates it indirectly and relies on seeing it.</p>
+</div>
+</section>
+<section id="monorepo-without-path-filter" aria-labelledby="monorepo-without-path-filter-title">
+<h2 id="monorepo-without-path-filter-title">2. Monorepo without path filter</h2>
+<p>One commit regenerates the manifests of every Application in the repository.</p>
+<p>Without the <code>argocd.argoproj.io/manifest-generate-paths</code> annotation, Argo CD cannot tell which Applications a commit touches. In a shared repository, each commit makes it generate all of them again.</p>
+<dl class="when">
+<dt>Reports when</dt><dd>Five or more Applications share a repository, use different paths and lack the annotation. Applications pinned to an exact version or commit do not count.</dd>
+<dt>Needs</dt><dd>Applications</dd>
+</dl>
+<div class="finding">
+<p class="kind">Example finding, severity <span class="sev medium">medium</span></p>
+<h3>96 Applications in https://git.example.com/platform/deploy.git have no path filter</h3>
+<h4>Evidence</h4>
+<ul>
+<li>96 of the 98 Applications in this repository lack a manifest-generate-paths annotation. They use 98 different paths and 1 revision.</li>
+<li>Their manifest step took a median of 192 ms and up to 250 ms in the logs. This includes cached results.</li>
+<li>The repo-server makes 96 fetch requests/hour to this repository.</li>
+<li>The repo-server makes 240 ls-remote requests/hour to this repository.</li>
+<li>96 of them are created by an ApplicationSet, so the annotation goes in its template.</li>
+</ul>
+<h4>Impact</h4>
+<p>Estimate: one commit makes Argo CD regenerate the manifests of up to 96 Applications, even if it touches only one of them.</p>
+<h4>Fix</h4>
+<p>Add the annotation, with every path that the manifests depend on. "." means the path of the Application itself.</p>
+<div class="code"><pre tabindex="0"><code>apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: teams
+  namespace: argocd
+spec:
+  template:
+    metadata:
+      annotations:
+        argocd.argoproj.io/manifest-generate-paths: "."</code></pre></div>
+<h4>Risk of the fix</h4>
+<p>Medium. If a path is missing from the list, Argo CD keeps old manifests after a commit to it. The suggested values include Helm value files, but not Kustomize bases or local charts outside the path of the Application. Check those first.</p>
+</div>
+</section>
+<section id="outlier-application" aria-labelledby="outlier-application-title">
+<h2 id="outlier-application-title">3. Outlier Application</h2>
+<p>A few Applications reconcile far more slowly, or far more often, than the rest.</p>
+<p>Each Application is compared with the median of the installation. The finding names the slowest step, or the resource type that triggers the reconciliations.</p>
+<dl class="when">
+<dt>Reports when</dt><dd>An Application is at least 5 times slower than the median and takes 1 second or more, or it reconciles at least 5 times more often and 60 times per hour or more. At least 5 Applications must appear in the logs.</dd>
+<dt>Needs</dt><dd>Controller logs at <code class="nb">info</code></dd>
+</dl>
+<div class="finding">
+<p class="kind">Example finding, severity <span class="sev high">high</span></p>
+<h3>argocd/nightly-reports reconciles far more often than the others</h3>
+<h4>Evidence</h4>
+<ul>
+<li>410 reconciliations/hour, 13.7x the median of all Applications (30).</li>
+<li>Its largest step is getting the manifests from the repo-server, with 45% of the measured steps.</li>
+<li>batch/CronJob most often: 372 refresh requests.</li>
+</ul>
+<h4>Impact</h4>
+<p>It uses 12% of all reconciliation time in the logs, with 1 of 99 Applications.</p>
+<h4>Fix</h4>
+<p>Changes to batch/CronJob trigger most reconciliations. Find the field that keeps changing and ignore it.</p>
+<div class="code"><pre tabindex="0"><code># argocd-cm. Replace the path with the field that keeps changing.
+data:
+  resource.customizations.ignoreResourceUpdates.batch_CronJob: |
+    jsonPointers:
+    - /REPLACE/WITH/FIELD</code></pre></div>
+<h4>Risk of the fix</h4>
+<p>Low to medium. A real change to an ignored field is only noticed at the next periodic refresh.</p>
+</div>
+</section>
+<section id="self-heal-conflict" aria-labelledby="self-heal-conflict-title">
+<h2 id="self-heal-conflict-title">4. Self-heal conflict</h2>
+<p>Argo CD corrects a resource, something else changes it back, and it never ends.</p>
+<p>With self-heal on, a field that Git and another controller both set is corrected again and again. An autoscaler that changes <code class="nb">spec.replicas</code> is the classic case.</p>
+<dl class="when">
+<dt>Reports when</dt><dd>An Application has 3 or more repeated automated syncs to a revision that was already synced, at 4 per hour or more.</dd>
+<dt>Needs</dt><dd>Applications, and controller logs at <code class="nb">info</code></dd>
+<dt>With <code>--inspect</code></dt><dd>Can also name the disputed field and the program that writes it.</dd>
+</dl>
+<div class="finding">
+<p class="kind">Example finding, severity <span class="sev medium">medium</span></p>
+<h3>argocd/storefront is synced again and again to the same revision</h3>
+<h4>Evidence</h4>
+<ul>
+<li>12 repeated automated syncs to a revision that was already synced, in 1h of logs.</li>
+<li>The Application status counts 41 self-heal attempts.</li>
+<li>The last self-heal corrected: apps/Deployment web.</li>
+<li>The same Application has a HorizontalPodAutoscaler, which also sets the number of replicas. This is the likely cause, not a proven one.</li>
+</ul>
+<h4>Impact</h4>
+<p>About 12 needless syncs per hour, each with a full comparison and writes to the Kubernetes API.</p>
+<h4>Fix</h4>
+<p>Let the autoscaler own the number of replicas. The best fix is to remove spec.replicas from the manifest in Git. The YAML is the alternative.</p>
+<div class="code"><pre tabindex="0"><code>apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: storefront
+  namespace: argocd
+spec:
+  ignoreDifferences:
+    - group: "apps"
+      kind: Deployment
+      jsonPointers:
+      - /spec/replicas
+  syncPolicy:
+    syncOptions:
+      - RespectIgnoreDifferences=true</code></pre></div>
+<h4>Risk of the fix</h4>
+<p>Medium. Argo CD stops showing and correcting drift in the ignored field, including unwanted changes.</p>
+</div>
+</section>
+<section id="unbalanced-shards" aria-labelledby="unbalanced-shards-title">
+<h2 id="unbalanced-shards-title">5. Unbalanced shards</h2>
+<p>One controller shard does most of the work while the others have room.</p>
+<p>Argo CD assigns whole clusters to shards. When a large cluster lands next to others, that shard falls behind. All shards are read, and the finding shows the load of each one.</p>
+<dl class="when">
+<dt>Reports when</dt><dd>The busiest shard does at least 1.5 times the average work, or has at least 1.5 times the average number of Applications.</dd>
+<dt>Needs</dt><dd>Controller metrics</dd>
+</dl>
+<div class="finding">
+<p class="kind">Example finding, severity <span class="sev high">high</span></p>
+<h3>argocd-application-controller-0 does 1.8x the average work of a shard</h3>
+<h4>Evidence</h4>
+<ul>
+<li>argocd-application-controller-0: 88 Applications, 2 clusters, 94 s of reconciliation/min, 1188 events/min, 24100 cached resources.</li>
+<li>argocd-application-controller-1: 11 Applications, 1 cluster, 9 s of reconciliation/min, 40 events/min, 3100 cached resources.</li>
+<li>Sharding algorithm: legacy. 3 clusters in 2 shards, 0 without Applications.</li>
+</ul>
+<h4>Impact</h4>
+<p>91% of the reconciliation time falls on this shard, so its Applications wait while others have room.</p>
+<h4>Fix</h4>
+<p>The legacy algorithm assigns clusters by ID and ignores their size. Consistent hashing takes the number of Applications of each cluster into account.</p>
+<div class="code"><pre tabindex="0"><code># argocd-cmd-params-cm. Restart the application controller to apply it.
+data:
+  controller.sharding.algorithm: consistent-hashing</code></pre></div>
+<h4>Risk of the fix</h4>
+<p>Medium. Argo CD documents this algorithm as experimental. Clusters move between shards, and each one that moves rebuilds its cache, so apply it at a quiet time.</p>
+</div>
+</section>
+<section id="capacity" aria-labelledby="capacity-title">
+<h2 id="capacity-title">6. Capacity and high availability</h2>
+<p>Which component is at its limit, and which change would help it.</p>
+<p>More processors, more CPU, more shards, more repo-servers and the high availability manifests fix different problems. This rule finds the limit first, then suggests the change that fits it.</p>
+<p>The <a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/high_availability/">high availability manifests</a> are mostly about surviving the loss of a pod or node. They still run a single application controller, so they do not fix a slow one.</p>
+<dl class="when">
+<dt>Reports when</dt><dd>The controller processors are 80% busy, or items wait 5 seconds or more for one. A repo-server is at 80% of its CPU limit, has 5 requests or more in progress, or holds them back with its parallelism limit. A component crashed in the last 7 days.</dd>
+<dt>Needs</dt><dd>Controller and repo-server metrics</dd>
+</dl>
+<div class="finding">
+<p class="kind">Example finding, severity <span class="sev high">high</span></p>
+<h3>The reconciliation queue of argocd-application-controller-0 is at its limit</h3>
+<h4>Evidence</h4>
+<ul>
+<li>On average, 18.6 of the 20 processors that compare Applications were busy (93%).</li>
+<li>Each item waited 14.2 s for a processor, on average, at 52 items/min.</li>
+<li>argocd-application-controller-0 uses 1.1 of the 4 CPU cores of its limit (28%).</li>
+</ul>
+<h4>Impact</h4>
+<p>Applications wait about 14.2 s in this queue before Argo CD starts to work on them.</p>
+<h4>Fix</h4>
+<p>Give the controller more processors. For 1000 Applications, the Argo CD documentation uses 50 to compare and 25 to sync.</p>
+<div class="code"><pre tabindex="0"><code># argocd-cmd-params-cm. Restart the application controller to apply it.
+data:
+  controller.status.processors: "40"</code></pre></div>
+<h4>Risk of the fix</h4>
+<p>Low to medium. More processors use more CPU and memory, and send more requests to the repo-server and to the Kubernetes API.</p>
+</div>
+</section>
+<section id="slow-git" aria-labelledby="slow-git-title">
+<h2 id="slow-git-title">7. Slow Git</h2>
+<p>Argo CD waits for the Git server, which looks just like a slow repo-server.</p>
+<p>Listing branches transfers almost no data, and fetching transfers a lot. By timing both, the rule tells a repository that is too large from a server or network that is slow. More repo-server replicas help with neither.</p>
+<dl class="when">
+<dt>Reports when</dt><dd>A fetch takes 5 seconds or more, or an <code class="nb">ls-remote</code> takes 2 seconds or more, on average over at least 3 requests.</dd>
+<dt>Needs</dt><dd>Repo-server metrics</dd>
+</dl>
+<div class="finding">
+<p class="kind">Example finding, severity <span class="sev high">high</span></p>
+<h3>Git requests to https://git.example.com/web/storefront.git are slow</h3>
+<h4>Evidence</h4>
+<ul>
+<li>A fetch takes 18.4 s on average, over 22 requests in the measured period.</li>
+<li>An ls-remote takes 0.40 s on average, over 60 requests in the measured period.</li>
+<li>The server answers ls-remote quickly, so the amount of data in the repository is the likely cause.</li>
+</ul>
+<h4>Impact</h4>
+<p>A new commit waits about 18.4 s for this step before Argo CD can compare it. The repo-server spends 7.1 minutes/hour waiting for these requests.</p>
+<h4>Fix</h4>
+<p>Clone only the latest commit, with the depth option of the repository. It helps most in the first clone after a repo-server restarts. If it is already set, or if later fetches are also slow, large files that change often are the likely cause.</p>
+<div class="code"><pre tabindex="0"><code># Add this key to the Secret that declares the repository in Argo CD:
+# https://git.example.com/web/storefront.git
+stringData:
+  depth: "1"</code></pre></div>
+<h4>Risk of the fix</h4>
+<p>Low. The Git server has to allow fetching a single commit, so try it on one repository first. argocd-doctor does not read Secrets, so it cannot tell whether this is already set.</p>
+</div>
+</section>
+<section id="reconciliation-too-frequent" aria-labelledby="reconciliation-too-frequent-title">
+<h2 id="reconciliation-too-frequent-title">8. Reconciliation too frequent</h2>
+<p>The periodic refresh leaves too little time for real changes.</p>
+<p>Argo CD compares every Application again after a fixed time, even when nothing changed. With many Applications, that work alone can fill the controller. The suggested interval is based on what the refreshes really cost.</p>
+<dl class="when">
+<dt>Reports when</dt><dd>Periodic refreshes take at least half of all reconciliation time, and use 10% of the processors when Argo CD is at a limit, or 25% when it is not.</dd>
+<dt>Needs</dt><dd>Controller logs at <code class="nb">info</code></dd>
+</dl>
+<div class="finding">
+<p class="kind">Example finding, severity <span class="sev medium">medium</span></p>
+<h3>A refresh every 2m0s is too frequent for 99 Applications</h3>
+<h4>Evidence</h4>
+<ul>
+<li>Periodic refreshes take 66% of all reconciliation time in the logs. They happen because time passed, not because something changed.</li>
+<li>They keep 11.2 of the 40 processors that compare Applications busy, on average (28%).</li>
+<li>The reconciliation queue is at its limit, as rule 6 shows.</li>
+</ul>
+<h4>Impact</h4>
+<p>This work competes with real changes for the same processors, so commits and syncs wait longer.</p>
+<h4>Fix</h4>
+<p>Refresh every 5m instead. With webhooks, Argo CD still sees each commit at once, and its documentation suggests 15m or 1h in that case. It advises against 0, which turns the refresh off.</p>
+<div class="code"><pre tabindex="0"><code># argocd-cm. Restart the application controller and the repo-server to apply it.
+data:
+  timeout.reconciliation: 300s</code></pre></div>
+<h4>Risk of the fix</h4>
+<p>Low with webhooks. Without them, Argo CD can take about 5m to see a commit. Self-heal does not depend on this interval.</p>
+</div>
+</section>
+<section id="oversized-application" aria-labelledby="oversized-application-title">
+<h2 id="oversized-application-title">9. Oversized Application</h2>
+<p>An Application has so many resources that comparing them is slow.</p>
+<p>The number of resources alone is not a problem. The rule only reports an Application that is also slow in the steps that grow with that number.</p>
+<dl class="when">
+<dt>Reports when</dt><dd>An Application has 500 resources or more, and those steps take 1 second or more on average.</dd>
+<dt>Needs</dt><dd>Applications, and controller logs at <code class="nb">info</code></dd>
+</dl>
+<div class="finding">
+<p class="kind">Example finding, severity <span class="sev low">low</span></p>
+<h3>argocd/platform-base has 1840 resources and is slow to compare</h3>
+<h4>Evidence</h4>
+<ul>
+<li>It has 1840 resources. The median of all Applications is 16.</li>
+<li>Each reconciliation spends 5.6 s in the steps that grow with the number of resources, on average.</li>
+<li>Its largest step is comparing desired and live state, with 46% of the measured steps.</li>
+<li>Most common of its 5 types: ConfigMap (620), rbac.authorization.k8s.io/RoleBinding (410), networking.k8s.io/NetworkPolicy (365).</li>
+</ul>
+<h4>Impact</h4>
+<p>It uses 5% of all reconciliation time in the logs. A change to any of its resources can make Argo CD compare all of them again.</p>
+<h4>Fix</h4>
+<p>Split it into smaller Applications. Its resources are in 23 namespaces, so one Application for each namespace, or group of namespaces, is a natural division.</p>
+<h4>Risk of the fix</h4>
+<p>Medium. Moving a resource to another Application can delete it, if the old one syncs with prune first. Before the move, set the annotation argocd.argoproj.io/sync-options: Prune=false on the resources, or turn off automated prune. No configuration is suggested, because the right division depends on what the Application contains.</p>
+</div>
+</section>
+</div>
+</div>
+</div></div>
+</main>
+<footer>
+<div class="in">
+<p>Open source, under the <a href="https://github.com/KutiaIO/argocd-doctor/blob/main/LICENSE">Apache 2.0 license</a>. Not affiliated with the Argo project.</p>
+<nav aria-label="Project">
+<a href="https://github.com/KutiaIO/argocd-doctor/releases">Releases</a>
+<a href="https://github.com/KutiaIO/argocd-doctor/blob/main/CHANGELOG.md">Changelog</a>
+<a href="https://github.com/KutiaIO/argocd-doctor/issues">Report a problem</a>
+<a href="https://github.com/KutiaIO/argocd-doctor/blob/main/SECURITY.md">Security</a>
+<a href="https://github.com/KutiaIO/argocd-doctor/blob/main/CONTRIBUTING.md">Contribute</a>
+</nav>
+</div>
+</footer>
+<script src="js/copy.js" defer></script>
+</body>
+</html>
