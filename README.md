@@ -53,7 +53,39 @@ When Git is slow, rule 6 says so too, instead of suggesting more replicas.
 
 ## Install
 
-Build it with Go 1.27 or later, from a copy of this repository:
+The tool is a single executable, with nothing else to install. Download the one for your system from the [latest release](https://github.com/KutiaIO/argocd-doctor/releases/latest):
+
+| System | File |
+|---|---|
+| Linux, x86-64 | `argocd-doctor-linux-amd64` |
+| macOS, Apple silicon | `argocd-doctor-darwin-arm64` |
+| macOS, Intel | `argocd-doctor-darwin-amd64` |
+| Windows, x86-64 | `argocd-doctor-windows-amd64.exe` |
+
+On Linux or macOS, change the file name to the one for your system:
+
+```sh
+curl -fL -o argocd-doctor https://github.com/KutiaIO/argocd-doctor/releases/latest/download/argocd-doctor-linux-amd64
+chmod +x argocd-doctor
+./argocd-doctor --version
+```
+
+On Windows, in PowerShell:
+
+```powershell
+Invoke-WebRequest -OutFile argocd-doctor.exe https://github.com/KutiaIO/argocd-doctor/releases/latest/download/argocd-doctor-windows-amd64.exe
+.\argocd-doctor.exe --version
+```
+
+The examples below assume that the executable is in a folder of your `PATH`. To check a download, compare its SHA-256 with `checksums.txt` in the same release.
+
+The executables are not signed. If macOS blocks a file that you downloaded with a browser, run `xattr -d com.apple.quarantine argocd-doctor`.
+
+It uses your kubeconfig, like `kubectl`. If your user has few permissions, [`docs/rbac.yaml`](docs/rbac.yaml) has the minimum that a scan needs.
+
+### Build from source
+
+With Go 1.27 or later, from a copy of this repository:
 
 ```sh
 go build -o argocd-doctor ./cmd/argocd-doctor
@@ -194,13 +226,9 @@ Before v3.5, Argo CD only logs what triggered a refresh at `debug` level. Rules 
 - Rule 9 looks only at Applications with 500 resources or more, and only reports those that take 1 second or more in the steps that depend on that number. Argo CD documents no limit.
 - Logs only go back as far as the current log file of each pod. The report shows the period they really cover.
 
-## Add a rule
+## Contribute
 
-Implement the `Rule` interface of [`internal/rules/rules.go`](internal/rules/rules.go) in a new file and add it to `All`. A rule receives a snapshot and returns findings, so tests need no cluster. Every rule needs tests, including one where there is no problem.
-
-```sh
-go test ./...
-```
+Rules are pluggable, and a new one needs no cluster to test. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to add one. [CHANGELOG.md](CHANGELOG.md) lists what changed in each version, and [SECURITY.md](SECURITY.md) says how to report a vulnerability.
 
 ## License
 
