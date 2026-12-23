@@ -150,3 +150,20 @@ func TestInspectPlan(t *testing.T) {
 		t.Errorf("server = %s", got)
 	}
 }
+
+func TestInspectionWithTheSameAmount(t *testing.T) {
+	same := change(argoCD, "spec", "template", "spec", "containers", model.AnyElement, "resources", "limits", "cpu")
+	same.SameAmount = true
+	f := one(t, SelfHealConflict{}, disputed(deployment, []model.FieldChange{same}, nil))
+	contains(t, all(f), "same amount", ".resources.limits.cpu", "1 instead of 1000m")
+	if f.YAML != "" {
+		t.Errorf("suggests to ignore an amount that did not change:\n%s", f.YAML)
+	}
+
+	// A real difference is still the one to act on.
+	f = one(t, SelfHealConflict{}, disputed(deployment, []model.FieldChange{change(argoCD, "spec", "paused"), same}, nil))
+	contains(t, all(f), "applied in .spec.paused, but", "same amount", "- /spec/paused")
+	if strings.Contains(f.YAML, "cpu") {
+		t.Errorf("got:\n%s", f.YAML)
+	}
+}
