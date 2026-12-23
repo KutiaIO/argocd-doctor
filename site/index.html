@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>argocd-doctor: find out why your Argo CD is slow</title>
+<meta name="description" content="Free, open source command line tool that measures a slow Argo CD installation, shows the evidence, and suggests a fix with its risk. Read-only.">
+<link rel="canonical" href="https://kutiaio.github.io/argocd-doctor/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="argocd-doctor: find out why your Argo CD is slow">
+<meta property="og:description" content="Free, open source command line tool that measures a slow Argo CD installation, shows the evidence, and suggests a fix with its risk. Read-only.">
+<meta property="og:url" content="https://kutiaio.github.io/argocd-doctor/">
+<meta property="og:image" content="https://kutiaio.github.io/argocd-doctor/social.png">
+<meta property="og:image:alt" content="argocd-doctor: find out why your Argo CD is slow">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/space-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="top signal">
+<div class="in">
+<a class="logo" href="./"><img src="favicon.svg" alt="" width="32" height="32">argocd-doctor</a>
+<nav aria-label="Main">
+<a href="rules.html">Rules</a>
+<a href="guide.html">Guide</a>
+<a href="https://github.com/KutiaIO/argocd-doctor">GitHub</a>
+</nav>
+</div>
+</header>
+<main id="main">
+<div class="hero"><div class="in">
+<div class="words">
+<h1>Find out why your Argo&nbsp;CD is slow</h1>
+<p>argocd-doctor measures your installation, shows the evidence, and suggests a fix together with its risk.</p>
+<div class="go">
+<a class="btn" href="https://github.com/KutiaIO/argocd-doctor/releases/latest">Download</a>
+<a class="btn alt" href="guide.html">Read the guide</a>
+</div>
+</div>
+<div class="term" role="region" aria-label="Example of a report">
+<div class="cmd">$ argocd-doctor scan --context prod</div>
+<div><b>argocd-doctor</b>  Argo CD v3.6.7, 97 Applications, 2 controller pods</div>
+<div></div>
+<div><b>Rule 6: Capacity and high availability</b>  1 finding</div>
+<div></div>
+<div style="--n:2">[<span class="h">HIGH</span>] The reconciliation queue of argocd-application-controller-0 is at its limit</div>
+<div style="--n:4"><b>Evidence:</b></div>
+<div class="li" style="--n:6">- On average, 18.6 of the 20 processors that compare Applications were busy (93%).</div>
+<div class="li" style="--n:6">- Each item waited 14.2 s for a processor, on average, at 52 items/min.</div>
+<div class="li" style="--n:6">- argocd-application-controller-0 uses 1.1 of the 4 CPU cores of its limit (28%).</div>
+<div style="--n:4"><b>Impact:</b> Applications wait about 14.2 s in this queue before Argo CD starts to work on them.</div>
+<div style="--n:4"><b>Fix:</b> Give the controller more processors. For 1000 Applications, the Argo CD documentation uses 50 to compare and 25 to sync.</div>
+<div style="--n:4"><b>Suggested YAML:</b></div>
+<div class="y" style="--n:6"># argocd-cmd-params-cm. Restart the application controller to apply it.</div>
+<div class="y" style="--n:6">data:</div>
+<div class="y" style="--n:6">  controller.status.processors: "40"</div>
+<div style="--n:4"><b>Risk:</b> Low to medium. More processors use more CPU and memory, and send more requests to the repo-server and to the Kubernetes API.</div>
+<div></div>
+<div><b>Rule 7: Slow Git</b>  <span class="g">no problem found</span></div>
+</div>
+<p class="cap">Part of a report, from sample data.</p>
+</div></div>
+
+<section class="band" aria-labelledby="safe">
+<div class="in">
+<h2 id="safe">Safe to point at production</h2>
+<ul class="facts" style="margin-top:28px">
+<li><strong>Read-only</strong>It only sends GET requests to Kubernetes, and never applies anything.</li>
+<li><strong>No Secrets</strong>The client blocks those requests, and the <a href="guide.html#permissions">minimum permissions</a> leave them out.</li>
+<li><strong>No telemetry</strong>It talks to your cluster and, if you ask, to your Prometheus.</li>
+<li><strong>One executable</strong>It runs on your machine. Nothing is installed in the cluster.</li>
+</ul>
+</div>
+</section>
+
+<section class="band mist" aria-labelledby="nine">
+<div class="in">
+<h2 id="nine">Nine causes, checked in one scan</h2>
+<ul class="rules">
+<li><a href="rules.html#noisy-resource"><strong>Noisy resource</strong><span>Resource types that send so many events that the controller stays busy.</span></a></li>
+<li><a href="rules.html#monorepo-without-path-filter"><strong>Monorepo without path filter</strong><span>One commit regenerates the manifests of every Application in the repository.</span></a></li>
+<li><a href="rules.html#outlier-application"><strong>Outlier Application</strong><span>A few Applications reconcile far more slowly, or far more often, than the rest.</span></a></li>
+<li><a href="rules.html#self-heal-conflict"><strong>Self-heal conflict</strong><span>Argo CD corrects a resource, something else changes it back, and it never ends.</span></a></li>
+<li><a href="rules.html#unbalanced-shards"><strong>Unbalanced shards</strong><span>One controller shard does most of the work while the others have room.</span></a></li>
+<li><a href="rules.html#capacity"><strong>Capacity and high availability</strong><span>Which component is at its limit, and which change would help it.</span></a></li>
+<li><a href="rules.html#slow-git"><strong>Slow Git</strong><span>Argo CD waits for the Git server, which looks just like a slow repo-server.</span></a></li>
+<li><a href="rules.html#reconciliation-too-frequent"><strong>Reconciliation too frequent</strong><span>The periodic refresh leaves too little time for real changes.</span></a></li>
+<li><a href="rules.html#oversized-application"><strong>Oversized Application</strong><span>An Application has so many resources that comparing them is slow.</span></a></li>
+</ul>
+</div>
+</section>
+
+<section class="band" aria-labelledby="causes">
+<div class="in">
+<h2 id="causes">The same slowness needs different fixes</h2>
+<p class="lead">Adding replicas is the usual reflex, and often it changes nothing. The report says which part is at its limit first.</p>
+<div style="margin-top:28px">
+<div class="scroll"><table class="stack">
+<thead><tr><th scope="col">What the scan sees</th><th scope="col">What it suggests</th></tr></thead>
+<tbody>
+<tr><th scope="row">The controller queue is full and there is CPU left</th><td>More processors</td></tr>
+<tr><th scope="row">The controller is at its CPU limit</th><td>More CPU, and more shards if that pod manages several clusters</td></tr>
+<tr><th scope="row">The repo-server is at its limit</th><td>More repo-server replicas, or a higher parallelism limit</td></tr>
+<tr><th scope="row">Git fetches are slow, but listing branches is fast</th><td>Fetch less data. More replicas would not help</td></tr>
+<tr><th scope="row">Most repositories on one Git server are slow</th><td>Check that server and the network</td></tr>
+<tr><th scope="row">A component with a single pod keeps crashing</th><td>Fix the cause, then consider the high availability manifests</td></tr>
+</tbody>
+</table></div>
+</div>
+</div>
+</section>
+
+<section class="band mist" aria-labelledby="proof">
+<div class="in split">
+<div>
+<h2 id="proof">Check that the fix worked</h2>
+<p class="lead">Save a scan before and after the change. <code>compare</code> shows how the load moved, and which findings are resolved, still there or new.</p>
+<div class="code"><pre tabindex="0"><code>argocd-doctor compare before.json after.json</code></pre></div>
+<p style="margin-top:18px"><a href="guide.html#compare">How to compare two scans</a></p>
+</div>
+<div>
+<div class="bars">
+<div><span>Wait for a reconciliation</span><span class="n">7.8 to <b>0.35 s</b></span><i style="width:100%"></i><i style="width:4.5%"></i></div>
+<div><span>Resource events</span><span class="n">1004 to <b>158 per minute</b></span><i style="width:100%"></i><i style="width:15.7%"></i></div>
+<div><span>Median manifest step</span><span class="n">192 to <b>140 ms</b></span><i style="width:100%"></i><i style="width:72.9%"></i></div>
+</div>
+<p class="cap">Before in grey, after in green. Lower is better. Sample data.</p>
+</div>
+</div>
+</section>
+
+<section class="band" aria-labelledby="ai">
+<div class="in split">
+<div>
+<h2 id="ai">Ask your AI client instead</h2>
+<p class="lead">The same executable is a local MCP server, so an AI client can run the scan and explain the findings. You choose the installation, and the AI cannot change it.</p>
+<p class="lead">The findings go to that client. Add <code class="nb">--anonymize</code> to keep your names out of them.</p>
+<p style="margin-top:18px"><a href="guide.html#ai-clients">How to set it up</a></p>
+</div>
+<div class="code"><pre tabindex="0"><code>{
+  "mcpServers": {
+    "argocd-doctor": {
+      "command": "/path/to/argocd-doctor",
+      "args": ["mcp", "--context", "prod"]
+    }
+  }
+}</code></pre></div>
+</div>
+</section>
+</main>
+<footer>
+<div class="in">
+<p>Open source, under the <a href="https://github.com/KutiaIO/argocd-doctor/blob/main/LICENSE">Apache 2.0 license</a>. Not affiliated with the Argo project.</p>
+<nav aria-label="Project">
+<a href="https://github.com/KutiaIO/argocd-doctor/releases">Releases</a>
+<a href="https://github.com/KutiaIO/argocd-doctor/blob/main/CHANGELOG.md">Changelog</a>
+<a href="https://github.com/KutiaIO/argocd-doctor/issues">Report a problem</a>
+<a href="https://github.com/KutiaIO/argocd-doctor/blob/main/SECURITY.md">Security</a>
+<a href="https://github.com/KutiaIO/argocd-doctor/blob/main/CONTRIBUTING.md">Contribute</a>
+</nav>
+</div>
+</footer>
+<script src="js/copy.js" defer></script>
+</body>
+</html>
