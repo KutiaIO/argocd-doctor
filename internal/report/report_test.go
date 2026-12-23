@@ -34,7 +34,7 @@ func TestText(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{"Rule 1: First  no problem found", "Rule 2: Second  SKIPPED", "no logs", "[HIGH]", "42 | events", "Impact: large",
-		"Fix: change it", "      data:\n        key: \"1\"", "Risk: small", "and 3 more", "Log window: 1h0m0s"} {
+		"Fix: change it", "\n```yaml\ndata:\n  key: \"1\"\n```\n", "Risk: small", "and 3 more", "Log window: 1h0m0s"} {
 		if !strings.Contains(b.String(), want) {
 			t.Errorf("missing %q in:\n%s", want, b.String())
 		}

@@ -257,5 +257,5 @@ func newMCPCommand() *cobra.Command {
 
 func useColor(f *os.File) bool {
 	info, err := f.Stat()
-	return err == nil && info.Mode()&os.ModeCharDevice != 0 && os.Getenv("NO_COLOR") == ""
+	return err == nil && info.Mode()&os.ModeCharDevice != 0 && os.Getenv("NO_COLOR") == "" && enableColor(f)
 }

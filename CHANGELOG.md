@@ -8,6 +8,7 @@ Versions follow [Semantic Versioning](https://semver.org/). Before 1.0, a minor 
 
 - When `argoproj.io/Application` is noisy and rule 4 finds repeated syncs, rule 1 says that the syncs can be the cause and to fix them first. Its YAML also has the rule for Applications that Argo CD v3 uses by default.
 - The report has a warning when the Argo CD version is outside the range that the tool was checked against, v2.12 to v3.6.
+- The terminal report shows the suggested YAML as a code block with colors. It starts at the first column, so it can be copied as it is. Files, pipes and `NO_COLOR` get the same text without colors.
 
 ### Fixed
 
@@ -18,6 +19,7 @@ Versions follow [Semantic Versioning](https://semver.org/). Before 1.0, a minor 
 - Rule 4 with `--inspect` tells a CPU or memory amount that really changed from one that the cluster only writes in another form, such as 1 for 1000m.
 - Rule 1 with `--inspect` no longer says that the state Argo CD keeps in an Application is part of an applied manifest.
 - User names, passwords and tokens inside HTTP repository addresses are removed from the reports.
+- Colors work in older Windows consoles, which could print the color codes as text.
 
 ## v0.3.1 - 2026-12-23
 
