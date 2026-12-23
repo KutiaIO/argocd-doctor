@@ -15,14 +15,15 @@
 <meta property="og:image:alt" content="argocd-doctor: find out why your Argo CD is slow">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="preload" href="fonts/space-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/poppins-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/poppins-600.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/site.css">
 </head>
 <body>
 <a class="skip" href="#main">Skip to the content</a>
-<header class="top signal">
+<header class="top">
 <div class="in">
-<a class="logo" href="./"><img src="favicon.svg" alt="" width="32" height="32">argocd-doctor</a>
+<a class="logo" href="./"><img src="favicon.svg" alt="" width="32" height="32"><span>argocd-doctor <small>by Kutia</small></span></a>
 <nav aria-label="Main">
 <a href="rules.html">Rules</a>
 <a href="guide.html">Guide</a>
@@ -42,6 +43,7 @@
 </div>
 <div class="term" role="region" aria-label="Example of a report">
 <div class="cmd">$ argocd-doctor scan --context prod</div>
+<div class="out">
 <div><b>argocd-doctor</b>  Argo CD v3.6.7, 97 Applications, 2 controller pods</div>
 <div></div>
 <div><b>Rule 6: Capacity and high availability</b>  1 finding</div>
@@ -60,6 +62,8 @@
 <div style="--n:4"><b>Risk:</b> Low to medium. More processors use more CPU and memory, and send more requests to the repo-server and to the Kubernetes API.</div>
 <div></div>
 <div><b>Rule 7: Slow Git</b>  <span class="g">no problem found</span></div>
+</div>
+<div class="status" aria-hidden="true"><span>prod</span><span>Read-only</span></div>
 </div>
 <p class="cap">Part of a report, from sample data.</p>
 </div></div>
@@ -98,7 +102,7 @@
 <h2 id="causes">The same slowness needs different fixes</h2>
 <p class="lead">Adding replicas is the usual reflex, and often it changes nothing. The report says which part is at its limit first.</p>
 <div style="margin-top:28px">
-<div class="scroll"><table class="stack">
+<div class="scroll box"><table class="stack">
 <thead><tr><th scope="col">What the scan sees</th><th scope="col">What it suggests</th></tr></thead>
 <tbody>
 <tr><th scope="row">The controller queue is full and there is CPU left</th><td>More processors</td></tr>
@@ -122,12 +126,14 @@
 <p style="margin-top:18px"><a href="guide.html#compare">How to compare two scans</a></p>
 </div>
 <div>
+<div class="box pad">
 <div class="bars">
 <div><span>Wait for a reconciliation</span><span class="n">7.8 to <b>0.35 s</b></span><i style="width:100%"></i><i style="width:4.5%"></i></div>
 <div><span>Resource events</span><span class="n">1004 to <b>158 per minute</b></span><i style="width:100%"></i><i style="width:15.7%"></i></div>
 <div><span>Median manifest step</span><span class="n">192 to <b>140 ms</b></span><i style="width:100%"></i><i style="width:72.9%"></i></div>
 </div>
-<p class="cap">Before in grey, after in green. Lower is better. Sample data.</p>
+<p class="cap">Before in grey, after in blue. Lower is better. Sample data.</p>
+</div>
 </div>
 </div>
 </section>
