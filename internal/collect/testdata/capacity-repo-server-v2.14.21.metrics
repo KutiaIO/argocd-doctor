@@ -1,0 +1,6 @@
+# HELP argocd_repo_pending_request_total Number of pending requests requiring repository lock
+# TYPE argocd_repo_pending_request_total gauge
+argocd_repo_pending_request_total{repo="git://172.18.0.1/mono.git"} 1
+# HELP process_cpu_seconds_total Total user and system CPU time spent in seconds.
+# TYPE process_cpu_seconds_total counter
+process_cpu_seconds_total 2.08

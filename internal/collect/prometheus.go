@@ -7,6 +7,8 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -89,14 +91,14 @@ func (p *prometheus) metric(name string, matchers ...string) string {
 	return name + "{" + strings.Join(matchers, ",") + "}"
 }
 
-func (p *prometheus) increase(name string) string {
-	return fmt.Sprintf("increase(%s[%ds])", p.metric(name), int(p.window.Seconds()))
+func (p *prometheus) increase(name string, matchers ...string) string {
+	return fmt.Sprintf("increase(%s[%ds])", p.metric(name, matchers...), int(p.window.Seconds()))
 }
 
 // collect runs the queries. One Prometheus often holds several Argo CD
 // installations, and mixing them would give wrong results, so it stops when the
 // selector matches more than one.
-func (p *prometheus) collect(ctx context.Context) (*metricsResult, error) {
+func (p *prometheus) collect(ctx context.Context, controllerPods, repoPods []string) (*metricsResult, error) {
 	// Events are the only series here without a namespace label of their own, so
 	// the namespace is always the one of the scraped pod.
 	events, err := p.query(ctx, "count by (cluster, namespace, job) ("+p.metric(metricEvents)+")")
@@ -144,6 +146,44 @@ func (p *prometheus) collect(ctx context.Context) (*metricsResult, error) {
 	}
 	live = len(queues) > 0
 
+	// Only pods that run now count, and only when the scrape adds a "pod" label.
+	controllers, repoServers := map[string]*model.ControllerLoad{}, map[string]*model.RepoServerLoad{}
+	controller := func(l map[string]string) *model.ControllerLoad {
+		if c := controllers[l["pod"]]; c != nil {
+			return c
+		}
+		return &model.ControllerLoad{}
+	}
+	repoServer := func(l map[string]string) *model.RepoServerLoad {
+		if s := repoServers[l["pod"]]; s != nil {
+			return s
+		}
+		return &model.RepoServerLoad{}
+	}
+	for _, q := range queues {
+		if name := q.labels["pod"]; slices.Contains(controllerPods, name) {
+			controllers[name] = &model.ControllerLoad{Pod: name}
+		}
+	}
+	for _, name := range repoPods {
+		repoServers[name] = &model.RepoServerLoad{Pod: name}
+	}
+	queue := func(l map[string]string) *model.QueueLoad {
+		if l["name"] == operationQueue {
+			return &controller(l).Operations
+		}
+		return &controller(l).Reconcile
+	}
+	const byQueue = "sum by (pod, name) ("
+	queueNames := fmt.Sprintf(`name=~"%s|%s"`, reconcileQueue, operationQueue)
+	seconds := p.window.Seconds()
+	quoted := make([]string, 0, len(controllerPods)+len(repoPods))
+	for _, name := range append(append([]string(nil), controllerPods...), repoPods...) {
+		quoted = append(quoted, regexp.QuoteMeta(name))
+	}
+	pods := fmt.Sprintf("pod=~%q", strings.Join(quoted, "|"))
+	seen := map[string]bool{} // repo-servers with metrics
+
 	queries := []struct {
 		expr string
 		use  func(promSample)
@@ -168,6 +208,28 @@ func (p *prometheus) collect(ctx context.Context) (*metricsResult, error) {
 		{"sum by (repo, request_type) (" + p.increase(metricGit) + ")", func(s promSample) {
 			r.git[gitKey{s.labels["repo"], s.labels["request_type"]}] += s.value / p.window.Hours()
 		}},
+		{byQueue + p.increase(metricQueueWork+"_sum", queueNames) + ")", func(s promSample) { queue(s.labels).Busy = s.value / seconds }},
+		{byQueue + p.increase(metricQueueWait+"_count", queueNames) + ")", func(s promSample) { queue(s.labels).PerMinute = s.value / minutes }},
+		// The query above comes first, because this one divides by its result.
+		{byQueue + p.increase(metricQueueWait+"_sum", queueNames) + ")", func(s promSample) {
+			if q := queue(s.labels); q.PerMinute > 0 {
+				q.Wait = s.value / (q.PerMinute * minutes)
+			}
+		}},
+		{"sum by (pod) (" + p.increase(metricCPU, pods) + ")", func(s promSample) {
+			controller(s.labels).CPU.Used = s.value / seconds
+			repoServer(s.labels).CPU.Used = s.value / seconds
+			seen[s.labels["pod"]] = true
+		}},
+		{fmt.Sprintf("sum by (pod) (avg_over_time(%s[%ds]))", p.metric(metricPending), int(seconds)), func(s promSample) {
+			repoServer(s.labels).Pending = s.value
+			seen[s.labels["pod"]] = true
+		}},
+		{fmt.Sprintf("sum by (pod) (%s) / sum by (pod) (%s)", p.increase(metricLimitWait+"_sum"), p.increase(metricLimitWait+"_count")), func(s promSample) {
+			if s.value > 0 { // NaN without requests
+				repoServer(s.labels).LimitWait = s.value
+			}
+		}},
 	}
 	for _, q := range queries {
 		samples, err := p.query(ctx, q.expr)
@@ -181,6 +243,16 @@ func (p *prometheus) collect(ctx context.Context) (*metricsResult, error) {
 	for _, sh := range shards {
 		sort.Strings(sh.Clusters)
 		r.shards = append(r.shards, *sh)
+	}
+	for _, name := range controllerPods {
+		if c := controllers[name]; c != nil {
+			r.controllers = append(r.controllers, *c)
+		}
+	}
+	for _, name := range repoPods {
+		if seen[name] {
+			r.repoServers = append(r.repoServers, *repoServers[name])
+		}
 	}
 	sort.Slice(r.shards, func(i, j int) bool { return r.shards[i].Name < r.shards[j].Name })
 	return r, nil

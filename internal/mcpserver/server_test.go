@@ -124,7 +124,7 @@ func TestListRules(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if data, _ := json.Marshal(res.StructuredContent); strings.Count(string(data), `"id"`) != 5 {
+	if data, _ := json.Marshal(res.StructuredContent); strings.Count(string(data), `"id"`) != 6 {
 		t.Errorf("got %s", data)
 	}
 }

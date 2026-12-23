@@ -252,6 +252,24 @@ func fakePrometheus(t *testing.T, installations int) *prometheus {
 			for i := range installations {
 				add("9", map[string]string{"namespace": "argocd", "cluster": "prod", "job": string(rune('a' + i))})
 			}
+		case strings.Contains(q, metricQueueWork+"_sum"):
+			add("7200", map[string]string{"pod": "c-0", "name": reconcileQueue})
+			add("360", map[string]string{"pod": "c-0", "name": operationQueue})
+			add("9999", map[string]string{"pod": "c-gone", "name": reconcileQueue})
+		case strings.Contains(q, metricQueueWait+"_count"):
+			add("600", map[string]string{"pod": "c-0", "name": reconcileQueue})
+		case strings.Contains(q, metricQueueWait+"_sum"):
+			add("1200", map[string]string{"pod": "c-0", "name": reconcileQueue})
+		case strings.Contains(q, metricCPU):
+			if !strings.Contains(q, `pod=~"c-0|c-1|r\\.0|r-silent"`) {
+				t.Errorf("CPU of every process: %s", q)
+			}
+			add("1800", map[string]string{"pod": "c-0"})
+			add("3600", map[string]string{"pod": "r.0"})
+		case strings.Contains(q, metricPending):
+			add("7", map[string]string{"pod": "r.0"})
+		case strings.Contains(q, metricLimitWait):
+			add("NaN", map[string]string{"pod": "r.0"})
 		case strings.Contains(q, metricQueue):
 			add("1", map[string]string{"pod": "c-0"})
 			add("1", map[string]string{"pod": "c-1"})
@@ -274,7 +292,7 @@ func fakePrometheus(t *testing.T, installations int) *prometheus {
 }
 
 func TestPrometheus(t *testing.T) {
-	r, err := fakePrometheus(t, 1).collect(context.Background())
+	r, err := fakePrometheus(t, 1).collect(context.Background(), []string{"c-0", "c-1"}, []string{"r.0", "r-silent"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -286,11 +304,25 @@ func TestPrometheus(t *testing.T) {
 	}
 }
 
+func TestPrometheusCapacity(t *testing.T) {
+	r, err := fakePrometheus(t, 1).collect(context.Background(), []string{"c-0", "c-1"}, []string{"r.0", "r-silent"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := model.ControllerLoad{Pod: "c-0", Reconcile: model.QueueLoad{Busy: 2, Wait: 2, PerMinute: 10}, Operations: model.QueueLoad{Busy: 0.1}, CPU: model.CPU{Used: 0.5}}
+	if len(r.controllers) != 2 || r.controllers[0] != want || r.controllers[1] != (model.ControllerLoad{Pod: "c-1"}) {
+		t.Errorf("controllers: %+v", r.controllers)
+	}
+	if len(r.repoServers) != 1 || r.repoServers[0] != (model.RepoServerLoad{Pod: "r.0", Pending: 7, CPU: model.CPU{Used: 1}}) {
+		t.Errorf("repo-servers: %+v", r.repoServers)
+	}
+}
+
 func TestPrometheusRefusesToMixInstallations(t *testing.T) {
-	if _, err := fakePrometheus(t, 2).collect(context.Background()); err == nil || !strings.Contains(err.Error(), "--prometheus-selector") {
+	if _, err := fakePrometheus(t, 2).collect(context.Background(), []string{"c-0", "c-1"}, []string{"r.0", "r-silent"}); err == nil || !strings.Contains(err.Error(), "--prometheus-selector") {
 		t.Errorf("err = %v", err)
 	}
-	if _, err := fakePrometheus(t, 0).collect(context.Background()); err == nil || !strings.Contains(err.Error(), "no argocd_cluster_events_total") {
+	if _, err := fakePrometheus(t, 0).collect(context.Background(), []string{"c-0", "c-1"}, []string{"r.0", "r-silent"}); err == nil || !strings.Contains(err.Error(), "no argocd_cluster_events_total") {
 		t.Errorf("err = %v", err)
 	}
 }

@@ -40,6 +40,7 @@ type Snapshot struct {
 	ClusterNames map[string]string // server URL to cluster name
 	Logs         Logs
 	Inspection   Inspection
+	Capacity     Capacity
 	Warnings     []Warning
 }
 
@@ -108,6 +109,10 @@ type Config struct {
 	IgnoreUpdatesEnabled bool
 	IgnoreAllStatus      bool               // /status is ignored for every type
 	IgnoreRules          map[GroupKind]bool // types with their own ignoreResourceUpdates
+
+	StatusProcessors     int // of each controller pod
+	OperationProcessors  int
+	RepoParallelismLimit int // 0 means no limit
 
 	ControllerLogLevel string
 	AppNamespaces      []string

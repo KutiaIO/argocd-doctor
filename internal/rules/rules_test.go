@@ -30,6 +30,10 @@ func healthy() *model.Snapshot {
 			{Server: server, GroupKind: deployment, PerMinute: 8},
 		}},
 		Logs: model.Logs{Available: true, Span: time.Hour, RefreshLogged: true, Apps: map[string]*model.AppActivity{}},
+		Capacity: model.Capacity{
+			Controllers: []model.ControllerLoad{quiet("controller-0"), quiet("controller-1")},
+			RepoServers: []model.RepoServerLoad{{Pod: "repo-0"}},
+		},
 		Shards: []model.Shard{
 			{Name: "controller-0", Apps: 10, Clusters: []string{server}, ReconcileSeconds: 10},
 			{Name: "controller-1", Apps: 10, Clusters: []string{"https://b"}, ReconcileSeconds: 12},

@@ -30,6 +30,9 @@ func allowedKey(key string) bool {
 		"resource.ignoreResourceUpdatesEnabled",
 		"controller.log.level",
 		"controller.sharding.algorithm",
+		"controller.status.processors",
+		"controller.operation.processors",
+		"reposerver.parallelism.limit",
 		"application.namespaces":
 		return true
 	}
@@ -77,6 +80,9 @@ func parseConfig(cm, params map[string]string) (model.Config, []model.Warning) {
 		Exclusions:           append([]model.ResourceFilter(nil), coreExclusions...),
 		ControllerLogLevel:   strings.ToLower(params["controller.log.level"]),
 		ShardingAlgorithm:    params["controller.sharding.algorithm"],
+		StatusProcessors:     intOr(params["controller.status.processors"], 20),
+		OperationProcessors:  intOr(params["controller.operation.processors"], 10),
+		RepoParallelismLimit: intOr(params["reposerver.parallelism.limit"], 0),
 	}
 	var warnings []model.Warning
 	warn := func(key string, err error) {
@@ -137,6 +143,13 @@ func parseConfig(cm, params map[string]string) (model.Config, []model.Warning) {
 		}
 	}
 	return cfg, warnings
+}
+
+func intOr(s string, unset int) int {
+	if n, err := strconv.Atoi(strings.TrimSpace(s)); err == nil {
+		return n
+	}
+	return unset
 }
 
 func splitGroupKind(s, sep string) model.GroupKind {

@@ -72,6 +72,16 @@ func metrics(s *model.Snapshot) []Metric {
 		}
 		add("reconcile_time", "Reconciliation time, all shards", total, "s per minute")
 	}
+	if len(s.Capacity.Controllers) > 0 {
+		wait, items := 0.0, 0.0
+		for _, c := range s.Capacity.Controllers {
+			wait += c.Reconcile.Wait * c.Reconcile.PerMinute
+			items += c.Reconcile.PerMinute
+		}
+		if items > 0 {
+			add("reconcile_wait", "Wait for a reconciliation", wait/items, "s")
+		}
+	}
 	if s.Logs.Available {
 		total := 0.0
 		var durations, manifests []float64

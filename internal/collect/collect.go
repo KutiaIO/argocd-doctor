@@ -178,6 +178,7 @@ func (c *collector) run(ctx context.Context) (*model.Snapshot, error) {
 	}
 	snap.AppSets = c.applicationSets(ctx, snap.Config)
 
+	snap.Capacity.Components = c.components(ctx)
 	metrics, source, window, err := c.metrics(ctx, controllers, repoServers)
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -191,6 +192,8 @@ func (c *collector) run(ctx context.Context) (*model.Snapshot, error) {
 		snap.Events = model.Events{Available: true, Source: source, Window: window, Rates: metrics.eventRates(snap.Config)}
 		snap.GitRequests = metrics.gitRequests()
 		snap.ClusterNames = metrics.clusterNames
+		snap.Capacity.Controllers, snap.Capacity.RepoServers = metrics.controllers, metrics.repoServers
+		addLimits(&snap.Capacity, snap.Config, controllers, repoServers)
 		if len(metrics.shards) == len(controllers) {
 			snap.Shards = metrics.shards
 		} else {
@@ -319,7 +322,7 @@ func (c *collector) metrics(ctx context.Context, controllers, repoServers []core
 			}
 			p.token = strings.TrimSpace(string(token))
 		}
-		r, err := p.collect(ctx)
+		r, err := p.collect(ctx, podNames(controllers), podNames(repoServers))
 		return r, "Prometheus", c.opts.Since, err
 	}
 
@@ -360,7 +363,7 @@ func (c *collector) metrics(ctx context.Context, controllers, repoServers []core
 	}
 	for i := range repo1 {
 		if repo1[i] != nil && repo2[i] != nil {
-			r.addRepoServer(repo1[i], repo2[i])
+			r.addRepoServer(repoServers[i].Name, repo1[i], repo2[i])
 		}
 	}
 	if len(r.shards) == 0 {

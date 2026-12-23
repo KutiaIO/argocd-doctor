@@ -18,8 +18,22 @@ This is an early version (v0.2). The thresholds are heuristics, so check each fi
 | 3. Outlier Application | Applications that reconcile far more slowly or more often than the median | Controller logs at `info` |
 | 4. Self-heal conflict | Applications synced again and again to the same revision, because something else changes them back | Applications, and controller logs at `info` |
 | 5. Unbalanced shards | Application controller shards that do much more work than the others | Metrics |
+| 6. Capacity and high availability | Components that are at their limit or that crash, and which change would help | Metrics |
 
 A rule that lacks data is reported as `SKIPPED`, with the reason. It never counts as "no problem found".
+
+### When to scale, and when to use high availability
+
+Rule 6 looks at what limits Argo CD, and suggests a different change for each case:
+
+| What it sees | What it suggests |
+|---|---|
+| The controller queue is full and there is CPU left | More processors |
+| The controller is at its CPU limit | More CPU, and more shards if that pod manages several clusters |
+| The repo-server is at its limit | More repo-server replicas, or a higher parallelism limit |
+| A component with a single pod crashed in the last 7 days | Fix the cause, then consider the high availability manifests |
+
+The [high availability manifests](https://argo-cd.readthedocs.io/en/stable/operator-manual/high_availability/) are mostly about surviving the loss of a pod or node. They run 2 repo-servers, which can also help with speed, but still a single application controller. The report always says which components run with a single pod. It cannot know what an outage costs you.
 
 ## Install
 
@@ -96,7 +110,9 @@ argocd-doctor scan --context prod --output json > after.json
 argocd-doctor compare before.json after.json
 ```
 
-It shows how the load changed, and which findings were resolved, are still there or are new. A change of less than 10% counts as the same. The comparison warns when the two scans are hard to compare, for example because they cover different periods. If a rule did not run in one of the scans, its findings are never reported as resolved.
+It shows how the load changed (lower counts as better), and which findings were resolved, are still there or are new. A change of less than 10% counts as the same. The comparison warns when the two scans are hard to compare, for example because they cover different periods. If a rule did not run in one of the scans, its findings are never reported as resolved.
+
+When a full queue starts to drain, Argo CD does more work at the same time, so the other load numbers can go up. Look at the wait for a reconciliation in that case.
 
 `compare` also has `--output json` and `--markdown`. It refuses anonymized reports, because the same placeholder can mean another name in each scan.
 
@@ -156,6 +172,7 @@ Before v3.5, Argo CD only logs what triggered a refresh at `debug` level. Rules 
 - `--inspect` only sees what happens while it watches. With server-side apply there is no record of what Argo CD applied, so rule 4 needs both programs to write during that time.
 - When an admission webhook changes a request, Kubernetes records the program that sent the request, not the webhook.
 - Rule 5 cannot see clusters that are assigned to a shard by hand, because that is stored in a Secret.
+- Rule 6 uses averages, so it can miss short peaks. The CPU of Helm, Kustomize and other child processes is not included. With Prometheus, it needs metrics with a `pod` label.
 - Logs only go back as far as the current log file of each pod. The report shows the period they really cover.
 
 ## Add a rule

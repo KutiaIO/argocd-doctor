@@ -155,6 +155,7 @@ func Snapshot(snap *model.Snapshot) {
 			snap.Shards[i].Clusters[j] = cluster.get(c)
 		}
 	}
+	capacity(&snap.Capacity)
 	inspection(&snap.Inspection, func(key string) string {
 		ns, name, _ := strings.Cut(key, "/")
 		return namespace.get(ns) + "/" + app.get(name)

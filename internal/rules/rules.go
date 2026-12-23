@@ -83,7 +83,7 @@ type Rule interface {
 
 // All returns every rule, in the order they are reported.
 func All() []Rule {
-	return []Rule{NoisyResource{}, Monorepo{}, Outlier{}, SelfHealConflict{}, ShardImbalance{}}
+	return []Rule{NoisyResource{}, Monorepo{}, Outlier{}, SelfHealConflict{}, ShardImbalance{}, CapacityLimit{}}
 }
 
 // Run evaluates the rules and sorts the findings of each by severity.
