@@ -328,7 +328,7 @@ func conflicts(s *model.Snapshot, app string) conflict {
 		}
 		if len(sameAmount) > 0 {
 			out.evidence = append(out.evidence, fmt.Sprintf("%s has the same amount that Argo CD applied, written in another form, in %s. "+
-				"Argo CD sees both as equal in the types of Kubernetes, unless the manifest also has a field that the type does not have.", name, fieldList(sameAmount)))
+				"Argo CD sees both as equal in the types of Kubernetes, unless the manifest also has a field that this version of Argo CD does not know, such as one from a newer Kubernetes. Then it compares the text.", name, fieldList(sameAmount)))
 		}
 		for i, id := range ids {
 			if i < maxShownFields {
