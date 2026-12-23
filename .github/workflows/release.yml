@@ -1,0 +1,117 @@
+# Pushing a version tag, such as v1.2.3, tests the code, builds the executables
+# and publishes them as a GitHub release. A pull request that changes this file
+# runs everything except the publishing.
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+  pull_request:
+    paths: [.github/workflows/release.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ github.ref_type == 'tag' && github.ref_name || 'v0.0.0-dry-run' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # The version is not read from go.mod, which has the oldest Go that works.
+      # A release needs the newest patch, for its security fixes.
+      - uses: actions/setup-go@v7
+        with:
+          go-version: 1.27.x
+          check-latest: true
+          cache: false
+
+      # First, so that a tag without a changelog section fails right away.
+      - name: Write the release notes
+        run: |
+          mkdir dist
+          section=$VERSION
+          if [ "$GITHUB_REF_TYPE" != tag ]; then
+            section=$(awk '$1 == "##" && $2 ~ /^v/ { print $2; exit }' CHANGELOG.md)
+          fi
+          awk -v version="$section" '
+            /^## / { found = ($2 == version); next }
+            found
+          ' CHANGELOG.md > dist/release-notes.md
+          if ! grep -q '[^[:space:]]' dist/release-notes.md; then
+            echo "::error::CHANGELOG.md has no section for $section"
+            exit 1
+          fi
+          cat >> dist/release-notes.md <<'NOTES'
+
+          ---
+
+          Download the file for your system and compare its SHA-256 with `checksums.txt`. The executables are not signed. The [README](https://github.com/KutiaIO/argocd-doctor#install) has the install steps.
+          NOTES
+          cat dist/release-notes.md
+
+      - run: go vet ./...
+      - run: go test ./...
+
+      # The README and the website link to these file names.
+      - name: Build the executables
+        env:
+          CGO_ENABLED: "0"
+        run: |
+          for target in linux/amd64 darwin/amd64 darwin/arm64 windows/amd64; do
+            os=${target%/*}
+            arch=${target#*/}
+            file=argocd-doctor-$os-$arch
+            if [ "$os" = windows ]; then file=$file.exe; fi
+            GOOS=$os GOARCH=$arch go build -trimpath \
+              -ldflags "-s -w -X main.version=$VERSION" \
+              -o "dist/$file" ./cmd/argocd-doctor
+          done
+          cd dist
+          sha256sum argocd-doctor-* | tee checksums.txt
+
+      - name: Check the version of the executable
+        run: |
+          output=$(dist/argocd-doctor-linux-amd64 --version)
+          echo "$output"
+          case "$output" in
+            *" $VERSION") ;;
+            *) echo "::error::Expected $VERSION"; exit 1 ;;
+          esac
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release
+          path: dist
+          if-no-files-found: error
+
+  # A separate job, so that only this one can write to the repository.
+  publish:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+          path: dist
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ github.ref_name }}
+        run: |
+          cd dist
+          sha256sum --check checksums.txt
+          options=()
+          case "$VERSION" in *-*) options+=(--prerelease) ;; esac
+          gh release create "$VERSION" --verify-tag --title "$VERSION" \
+            --notes-file release-notes.md "${options[@]}" \
+            argocd-doctor-* checksums.txt

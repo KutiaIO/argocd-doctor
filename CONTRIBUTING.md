@@ -47,3 +47,18 @@ Test data must not have names, addresses or credentials from a real installation
 - Add a line under "Unreleased" in [CHANGELOG.md](CHANGELOG.md) when users will notice the change.
 
 Contributions are under the [Apache 2.0](LICENSE) license.
+
+## Release a version
+
+For maintainers. GitHub Actions builds and publishes the release, with [`release.yml`](.github/workflows/release.yml).
+
+1. In a pull request, rename "Unreleased" in [CHANGELOG.md](CHANGELOG.md) to the version and date, such as `## v1.2.3 - 2027-01-31`. That section becomes the release notes. Merge it.
+2. Tag the merged commit and push the tag:
+
+   ```sh
+   git switch main && git pull
+   git tag -a v1.2.3 -m "argocd-doctor v1.2.3"
+   git push origin v1.2.3
+   ```
+
+If a test fails or the changelog has no section for the tag, nothing is published. A tag with a suffix, such as `v1.2.3-beta.1`, becomes a pre-release and needs its own section too.
