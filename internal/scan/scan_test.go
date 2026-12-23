@@ -59,6 +59,10 @@ func troubled() *model.Snapshot {
 		s.Apps = append(s.Apps, app)
 		s.Logs.Apps[app.Key()] = a
 	}
+	s.Capacity = model.Capacity{
+		Controllers: []model.ControllerLoad{{Pod: "acme-controller-0", Reconcile: model.QueueLoad{Processors: 20, Busy: 20, Wait: 9, PerMinute: 90}}},
+		RepoServers: []model.RepoServerLoad{{Pod: "acme-repo-server-0"}},
+	}
 	op := model.Writer{Manager: "acme-operator"}
 	key := model.FieldPath{"metadata", "annotations", "acme.com/tick"}
 	s.Inspection = model.Inspection{Requested: true, Duration: time.Minute,
@@ -74,7 +78,7 @@ func troubled() *model.Snapshot {
 
 func TestEveryRuleFindsItsProblem(t *testing.T) {
 	r := Evaluate(troubled(), false)
-	if len(r.Rules) != 5 {
+	if len(r.Rules) != 6 {
 		t.Fatalf("%d rules", len(r.Rules))
 	}
 	for _, res := range r.Rules {

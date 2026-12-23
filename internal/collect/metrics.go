@@ -21,7 +21,14 @@ const (
 	metricAppInfo     = "argocd_app_info"
 	metricReconcile   = "argocd_app_reconcile"
 	metricGit         = "argocd_git_request_total"
+	metricPending     = "argocd_repo_pending_request_total"             // a gauge, in spite of its name
+	metricLimitWait   = "argocd_repo_parallelism_wait_duration_seconds" // from v3.5
+	metricCPU         = "process_cpu_seconds_total"
 	metricQueue       = "workqueue_depth"
+	metricQueueWait   = "workqueue_queue_duration_seconds"
+	metricQueueWork   = "workqueue_work_duration_seconds"
+	reconcileQueue    = "app_reconciliation_queue"
+	operationQueue    = "app_operation_processing_queue"
 	queueMatcher      = `name="app_reconciliation_queue"`
 )
 
@@ -41,6 +48,34 @@ type podMetrics struct {
 	reconcileSum float64
 	events       map[eventKey]float64
 	git          map[gitKey]float64
+	queues       map[string]queueTotals
+	cpu          float64 // seconds
+	pending      float64
+	limitWait    waitTotals
+}
+
+// waitTotals are the sum and count of a histogram.
+type waitTotals struct{ seconds, count float64 }
+
+// mean returns the average between two readings.
+func (w waitTotals) mean(after waitTotals) float64 {
+	if n := increase(w.count, after.count); n > 0 {
+		return increase(w.seconds, after.seconds) / n
+	}
+	return 0
+}
+
+type queueTotals struct {
+	wait waitTotals
+	work float64 // seconds
+}
+
+func (q queueTotals) load(after queueTotals, d time.Duration) model.QueueLoad {
+	return model.QueueLoad{
+		Busy:      increase(q.work, after.work) / d.Seconds(),
+		Wait:      q.wait.mean(after.wait),
+		PerMinute: increase(q.wait.count, after.wait.count) / d.Minutes(),
+	}
 }
 
 func parseMetrics(r io.Reader, at time.Time) (*podMetrics, error) {
@@ -50,7 +85,7 @@ func parseMetrics(r io.Reader, at time.Time) (*podMetrics, error) {
 		return nil, err
 	}
 	m := &podMetrics{
-		at: at, clusters: map[string]string{}, events: map[eventKey]float64{}, git: map[gitKey]float64{},
+		at: at, clusters: map[string]string{}, events: map[eventKey]float64{}, git: map[gitKey]float64{}, queues: map[string]queueTotals{},
 	}
 	each := func(name string, f func(labels map[string]string, metric *dto.Metric)) {
 		for _, metric := range families[name].GetMetric() {
@@ -71,6 +106,21 @@ func parseMetrics(r io.Reader, at time.Time) (*podMetrics, error) {
 	each(metricGit, func(l map[string]string, v *dto.Metric) {
 		m.git[gitKey{l["repo"], l["request_type"]}] += v.GetCounter().GetValue()
 	})
+	each(metricQueueWait, func(l map[string]string, v *dto.Metric) {
+		q := m.queues[l["name"]]
+		q.wait = waitTotals{v.GetHistogram().GetSampleSum(), float64(v.GetHistogram().GetSampleCount())}
+		m.queues[l["name"]] = q
+	})
+	each(metricQueueWork, func(l map[string]string, v *dto.Metric) {
+		q := m.queues[l["name"]]
+		q.work = v.GetHistogram().GetSampleSum()
+		m.queues[l["name"]] = q
+	})
+	each(metricCPU, func(_ map[string]string, v *dto.Metric) { m.cpu = v.GetCounter().GetValue() })
+	each(metricPending, func(_ map[string]string, v *dto.Metric) { m.pending += v.GetGauge().GetValue() })
+	each(metricLimitWait, func(_ map[string]string, v *dto.Metric) {
+		m.limitWait = waitTotals{v.GetHistogram().GetSampleSum(), float64(v.GetHistogram().GetSampleCount())}
+	})
 	return m, nil
 }
 
@@ -89,6 +139,8 @@ type metricsResult struct {
 	git          map[gitKey]float64   // per hour
 	clusterNames map[string]string
 	shards       []model.Shard
+	controllers  []model.ControllerLoad
+	repoServers  []model.RepoServerLoad
 }
 
 func newMetricsResult() *metricsResult {
@@ -122,10 +174,17 @@ func (r *metricsResult) addController(pod string, before, after *podMetrics) {
 		shard.EventsPerMinute += rate
 	}
 	r.shards = append(r.shards, shard)
+	d := after.at.Sub(before.at)
+	r.controllers = append(r.controllers, model.ControllerLoad{
+		Pod:        pod,
+		Reconcile:  before.queues[reconcileQueue].load(after.queues[reconcileQueue], d),
+		Operations: before.queues[operationQueue].load(after.queues[operationQueue], d),
+		CPU:        model.CPU{Used: increase(before.cpu, after.cpu) / d.Seconds()},
+	})
 }
 
 // addRepoServer adds the change between two readings of one repo-server pod.
-func (r *metricsResult) addRepoServer(before, after *podMetrics) {
+func (r *metricsResult) addRepoServer(pod string, before, after *podMetrics) {
 	hours := after.at.Sub(before.at).Hours()
 	if hours <= 0 {
 		return
@@ -133,6 +192,12 @@ func (r *metricsResult) addRepoServer(before, after *podMetrics) {
 	for key, value := range after.git {
 		r.git[key] += increase(before.git[key], value) / hours
 	}
+	r.repoServers = append(r.repoServers, model.RepoServerLoad{
+		Pod:       pod,
+		Pending:   (before.pending + after.pending) / 2,
+		LimitWait: before.limitWait.mean(after.limitWait),
+		CPU:       model.CPU{Used: increase(before.cpu, after.cpu) / after.at.Sub(before.at).Seconds()},
+	})
 }
 
 func (r *metricsResult) eventRates(cfg model.Config) []model.EventRate {
