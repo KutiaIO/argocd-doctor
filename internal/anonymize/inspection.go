@@ -3,7 +3,7 @@ package anonymize
 import (
 	"strings"
 
-	"github.com/hmizael/argocd-doctor/internal/model"
+	"github.com/KutiaIO/argocd-doctor/internal/model"
 )
 
 // freeKeys are maps whose keys are chosen by people. The other parts of a field

@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"sort"
 
-	"github.com/hmizael/argocd-doctor/internal/model"
+	"github.com/KutiaIO/argocd-doctor/internal/model"
 )
 
 // Thresholds of rule 1. They are heuristics: Argo CD documents no limit.

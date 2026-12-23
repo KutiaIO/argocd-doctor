@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hmizael/argocd-doctor/internal/model"
+	"github.com/KutiaIO/argocd-doctor/internal/model"
 )
 
 func noisy(gk model.GroupKind, rate float64) *model.Snapshot {

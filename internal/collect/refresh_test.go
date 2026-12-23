@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hmizael/argocd-doctor/internal/model"
+	"github.com/KutiaIO/argocd-doctor/internal/model"
 )
 
 const heavyRepo = "git://172.18.0.1:9419/heavy.git"

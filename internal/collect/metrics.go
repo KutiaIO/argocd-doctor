@@ -10,7 +10,7 @@ import (
 	"github.com/prometheus/common/expfmt"
 	prommodel "github.com/prometheus/common/model"
 
-	"github.com/hmizael/argocd-doctor/internal/model"
+	"github.com/KutiaIO/argocd-doctor/internal/model"
 )
 
 // Metric names. Checked in v2.14.21, v3.4.19, v3.5.13 and v3.6.7

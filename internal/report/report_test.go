@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hmizael/argocd-doctor/internal/rules"
-	"github.com/hmizael/argocd-doctor/internal/scan"
+	"github.com/KutiaIO/argocd-doctor/internal/rules"
+	"github.com/KutiaIO/argocd-doctor/internal/scan"
 )
 
 func sample() *scan.Report {

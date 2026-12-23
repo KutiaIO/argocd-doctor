@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hmizael/argocd-doctor/internal/model"
+	"github.com/KutiaIO/argocd-doctor/internal/model"
 )
 
 // Thresholds of rule 6. They are heuristics: Argo CD documents no limit.

@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hmizael/argocd-doctor/internal/compare"
-	"github.com/hmizael/argocd-doctor/internal/rules"
+	"github.com/KutiaIO/argocd-doctor/internal/compare"
+	"github.com/KutiaIO/argocd-doctor/internal/rules"
 )
 
 func comparison() *compare.Comparison {

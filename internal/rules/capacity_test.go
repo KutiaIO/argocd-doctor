@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hmizael/argocd-doctor/internal/model"
+	"github.com/KutiaIO/argocd-doctor/internal/model"
 )
 
 func quiet(pod string) model.ControllerLoad {

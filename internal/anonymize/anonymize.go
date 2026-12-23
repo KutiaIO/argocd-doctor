@@ -8,7 +8,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/hmizael/argocd-doctor/internal/model"
+	"github.com/KutiaIO/argocd-doctor/internal/model"
 )
 
 type namer struct {
