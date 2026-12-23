@@ -155,7 +155,7 @@ func TestInspectionWithTheSameAmount(t *testing.T) {
 	same := change(argoCD, "spec", "template", "spec", "containers", model.AnyElement, "resources", "limits", "cpu")
 	same.SameAmount = true
 	f := one(t, SelfHealConflict{}, disputed(deployment, []model.FieldChange{same}, nil))
-	contains(t, all(f), "same amount", ".resources.limits.cpu", "1 instead of 1000m", "does not know")
+	contains(t, all(f), "same amount", ".resources.limits.cpu", "with quotes, instead of 1000m or of the number 1", "does not know")
 	if f.YAML != "" {
 		t.Errorf("suggests to ignore an amount that did not change:\n%s", f.YAML)
 	}

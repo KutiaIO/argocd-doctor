@@ -239,6 +239,7 @@ spec: {containers: [{resources: {limits: `+live+`}}, {resources: {limits: {cpu: 
 	}{
 		{`{"cpu":"1000m"}`, `{cpu: "1"}`, true},
 		{`{"cpu":0.5}`, `{cpu: 500m}`, true},
+		{`{"cpu":3}`, `{cpu: "3"}`, true},
 		{`{"cpu":"1"}`, `{cpu: "2"}`, false},
 	} {
 		got := drift(workload(c.applied, c.live))

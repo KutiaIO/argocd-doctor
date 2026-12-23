@@ -141,7 +141,7 @@ func healFinding(s *model.Snapshot, app model.Application, haveLogs bool) (Findi
 		f.Fix = "Compare the fields above with the Argo CD diff. If the manifest in Git repeats a name in a list, correct it in Git. If an admission webhook changes the field, use the YAML."
 	case seen.rewritten && !hpa:
 		ignored = nil
-		f.Fix = "If the Argo CD diff shows the amounts above, write them in Git as the cluster stores them, such as 1 instead of 1000m. Upgrading Argo CD also helps when it does not know a field of the manifest. If the diff shows another field, that one is the cause."
+		f.Fix = "If the Argo CD diff shows the amounts above, write them in Git as the cluster stores them: \"1\", with quotes, instead of 1000m or of the number 1. In a Helm template, use the quote function. Upgrading Argo CD also helps when it does not know a field of the manifest. If the diff shows another field, that one is the cause."
 	case hpa:
 		ignored[0].fields, comment = []model.FieldPath{{"spec", "replicas"}}, ""
 		f.Evidence = append(f.Evidence, "The same Application has a HorizontalPodAutoscaler, which also sets the number of replicas. This is the likely cause, not a proven one.")
