@@ -242,7 +242,8 @@ func ignoreDifferencesYAML(resources []ignoredResource) string {
 type conflict struct {
 	evidence []string
 	ignored  []ignoredResource
-	scaled   bool // the only conflict is over the number of replicas
+	scaled   bool              // the only conflict is over the number of replicas
+	drifted  []ignoredResource // fields that differ although no other program wrote them
 }
 
 // conflicts looks for fields that Argo CD sets and another program changes.
@@ -274,11 +275,11 @@ func conflicts(s *model.Snapshot, app string) conflict {
 			writers[id][c.Writer.String()]++
 			scale[id] = scale[id] || c.Writer.Subresource == "scale"
 		}
-		ownDrift := 0
+		var ownDrift []model.FieldPath
 		for _, c := range r.Drifted {
 			argo[c.Path.String()] = true
 			if c.Writer.ArgoCD() {
-				ownDrift++
+				ownDrift = append(ownDrift, c.Path)
 			} else {
 				note(c)
 			}
@@ -299,9 +300,18 @@ func conflicts(s *model.Snapshot, app string) conflict {
 		sort.Strings(ids)
 		switch {
 		case len(ids) > 0:
-		case ownDrift > 0:
-			out.evidence = append(out.evidence, fmt.Sprintf("%s differs from what Argo CD applied, but no other program wrote the difference. "+
-				"An admission webhook that changes the request of Argo CD can cause this, and so can a value that Kubernetes rewrites, such as 1000m of CPU.", name))
+		case len(ownDrift) > 0:
+			shown := make([]string, 0, maxShownFields)
+			for _, p := range ownDrift[:min(len(ownDrift), maxShownFields)] {
+				shown = append(shown, p.String())
+			}
+			more := ""
+			if n := len(ownDrift) - len(shown); n > 0 {
+				more = fmt.Sprintf(" and %s", plural(n, "other field", "other fields"))
+			}
+			out.drifted = append(out.drifted, ignoredResource{r.Ref.GroupKind, ownDrift})
+			out.evidence = append(out.evidence, fmt.Sprintf("%s differs from what Argo CD applied in %s%s, but no other program wrote the difference. "+
+				"An admission webhook that changes the request of Argo CD can cause this, and so can a list in Git that repeats a name, or a value that Kubernetes stores in another form.", name, strings.Join(shown, ", "), more))
 		default:
 			out.evidence = append(out.evidence, fmt.Sprintf("No program changed a field that Argo CD sets in %s during the %s of inspection.", name, duration(s.Inspection.Duration)))
 		}

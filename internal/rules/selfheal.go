@@ -136,6 +136,9 @@ func healFinding(s *model.Snapshot, app model.Application, haveLogs bool) (Findi
 		if seen.scaled {
 			f.Fix = "Let whatever scales the workload, such as an autoscaler, own the number of replicas. The best fix is to remove spec.replicas from the manifest in Git. The YAML is the alternative."
 		}
+	case len(seen.drifted) > 0:
+		ignored, comment = seen.drifted, "# Keep only the fields that the Argo CD diff also shows as different.\n"
+		f.Fix = "Compare the fields above with the Argo CD diff. If the manifest in Git repeats a name in a list, or has a value that the cluster stores in another form, correct it in Git. If an admission webhook changes the field, use the YAML."
 	case hpa:
 		ignored[0].fields, comment = []model.FieldPath{{"spec", "replicas"}}, ""
 		f.Evidence = append(f.Evidence, "The same Application has a HorizontalPodAutoscaler, which also sets the number of replicas. This is the likely cause, not a proven one.")
@@ -143,6 +146,8 @@ func healFinding(s *model.Snapshot, app model.Application, haveLogs bool) (Findi
 	case target.Kind == "":
 		ignored[0].kind.Kind = "REPLACE_WITH_KIND"
 		f.Fix = "Find what changes the resource, then either stop it or tell Argo CD to ignore that field."
+	case s.Inspection.Requested:
+		f.Fix = "The inspection did not find the field. Look at the Argo CD diff to see it, or run the scan again with a longer --inspect-duration. Then either stop what changes it or ignore the field."
 	default:
 		f.Fix = "Another controller changes this resource, or the cluster rewrites a value that Argo CD applies. The collected data does not say which field or which controller. Run the scan with --inspect to find them, or look at the Argo CD diff and at metadata.managedFields. Then either stop that controller or ignore the field."
 	}

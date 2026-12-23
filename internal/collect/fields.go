@@ -193,7 +193,10 @@ func attribute(obj *unstructured.Unstructured, fields []location) []model.FieldC
 	seen := map[string]bool{}
 	for _, f := range fields {
 		c := model.FieldChange{Path: f.path(), Writer: owners.of(obj.Object, f)}
-		c.Applied = c.Writer.ArgoCD() || has(applied, f)
+		// Argo CD writes what it applies, except in an Application, where the
+		// controller also keeps its own state.
+		ownState := obj.GetKind() == "Application" && strings.HasPrefix(obj.GetAPIVersion(), "argoproj.io/") && c.Writer.Manager == "argocd-application-controller"
+		c.Applied = has(applied, f) || (c.Writer.ArgoCD() && !ownState && !c.Path.Within("status"))
 		if key := c.Path.String() + "\x00" + c.Writer.String(); !seen[key] {
 			seen[key] = true
 			out = append(out, c)

@@ -121,7 +121,10 @@ func TestInspectionWithoutAnotherWriter(t *testing.T) {
 	contains(t, all(f), "No program changed a field that Argo CD sets", "/REPLACE/WITH/FIELD")
 
 	f = one(t, SelfHealConflict{}, disputed(configMap, []model.FieldChange{change(argoCD, "data", "v")}, nil))
-	contains(t, all(f), "no other program wrote the difference", "webhook")
+	contains(t, all(f), "applied in .data.v, but no other program wrote the difference", "webhook", "- /data/v", "Keep only the fields")
+	if strings.Contains(all(f), "REPLACE") || strings.Contains(all(f), "--inspect") {
+		t.Errorf("asks for what was already done:\n%s", all(f))
+	}
 
 	s := disputed(configMap, nil, nil)
 	s.Inspection.Resources[0].Reason = "The resource does not exist any more."
