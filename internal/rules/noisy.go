@@ -188,8 +188,11 @@ metadata:
 		f.Fix = "There is nothing left to ignore in Argo CD: the updates seen only changed fields that it already ignores. " +
 			"They still have to be received and compared. To have fewer of them, make the program that writes them do it less often."
 		f.Risk = "Depends on that program. Nothing changes in Argo CD."
-	case !cfg.IgnoreAllStatus && !cfg.IgnoreRules[k.gk] && !seen.outsideStatus:
+	case !cfg.IgnoreAllStatus && !cfg.IgnoreRules[k.gk] && (!seen.outsideStatus || k.gk == application):
 		f.Fix = "Ignore changes that only touch the status of resources. Argo CD v3 does this by default; this installation does not."
+		if k.gk == application {
+			f.Fix = "Ignore changes to the status of resources, and to the fields that Argo CD itself writes in Applications. Argo CD v3 does this by default; this installation does not."
+		}
 		f.YAML = ignoreStatusYAML(k.gk, cfg)
 		f.Risk = "Low. " + healthNote
 		if len(seen.fields) == 0 {

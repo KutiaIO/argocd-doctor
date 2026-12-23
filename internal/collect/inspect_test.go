@@ -201,3 +201,26 @@ func TestInspectFailures(t *testing.T) {
 		t.Errorf("reason = %q", got)
 	}
 }
+
+func TestApplicationStateIsNotApplied(t *testing.T) {
+	doc := `
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  annotations: {kubectl.kubernetes.io/last-applied-configuration: '{"spec":{"project":"a"}}'}
+  managedFields:
+  - {manager: argocd-application-controller, operation: Update, time: "2026-01-01T00:00:00Z", fieldsV1: {"f:operation": {}, "f:status": {"f:reconciledAt": {}}, "f:spec": {"f:project": {}}}}
+spec: {project: a}
+operation: {sync: {}}
+status: {reconciledAt: x}
+`
+	fields := []location{{"operation"}, {"spec", "project"}, {"status", "reconciledAt"}}
+	want := ".operation by argocd-application-controller; .spec.project by argocd-application-controller applied; .status.reconciledAt by argocd-application-controller"
+	if got := describe(attribute(object(t, doc), fields)); got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
+	}
+	other := strings.Replace(strings.Replace(doc, "argoproj.io/v1alpha1", "example.com/v1", 1), "kind: Application", "kind: Widget", 1)
+	if got := describe(attribute(object(t, other), fields[:1])); got != ".operation by argocd-application-controller applied" {
+		t.Errorf("got %s", got)
+	}
+}
