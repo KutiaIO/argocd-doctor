@@ -20,14 +20,18 @@ const (
 	msgRefresh    = "Requesting app refresh caused by object update" // debug before v3.5
 	msgManifests  = "GetRepoObjs stats"
 	msgAutoSync   = "Initiated automated sync to"
+	msgCause      = "Refreshing app status (" // comes before each "Reconciliation completed"
 )
 
 var (
-	interesting = [][]byte{[]byte(msgReconciled), []byte(msgRefresh), []byte(msgManifests), []byte(msgAutoSync)}
+	interesting = [][]byte{[]byte(msgReconciled), []byte(msgRefresh), []byte(msgManifests), []byte(msgAutoSync), []byte(msgCause)}
 	ansi        = regexp.MustCompile(`\x1b\[[0-9;]*m`)
 	// Text format when colors are forced: INFO[2026-01-02T15:04:05Z] message   key=value
 	coloredLine = regexp.MustCompile(`^(TRAC|DEBU|INFO|WARN|ERRO)[A-Z]*\[[^\]]*\]\s?(.*)$`)
-	firstField  = regexp.MustCompile(`\s+[A-Za-z_][\w.-]*=`)
+	// The cause when the interval passed. It has "never" for a new Application,
+	// which has to be compared whatever the interval is.
+	expired    = regexp.MustCompile(`comparison expired, requesting (hard )?refresh\. reconciledAt: \d.*, expiry: ([0-9a-z.]+)\)`)
+	firstField = regexp.MustCompile(`\s+[A-Za-z_][\w.-]*=`)
 )
 
 // podLog is what one controller pod logged.
@@ -37,12 +41,20 @@ type podLog struct {
 	refreshSeen bool
 	debugSeen   bool
 	apps        map[string]*model.AppActivity
+
+	cause              map[string]string // of the reconciliation in progress, by Application
+	interval, hardTime time.Duration
 }
+
+const (
+	causePeriodic = "periodic"
+	causeHard     = "hard"
+)
 
 // parseLog reads a controller log in JSON or text format. Every line must start
 // with the timestamp that the Kubernetes API adds.
 func parseLog(r io.Reader) (*podLog, error) {
-	out := &podLog{apps: map[string]*model.AppActivity{}}
+	out := &podLog{apps: map[string]*model.AppActivity{}, cause: map[string]string{}}
 	br := bufio.NewReaderSize(r, 64*1024)
 	for {
 		line, err := br.ReadBytes('\n')
@@ -107,7 +119,22 @@ func (p *podLog) record(f map[string]string) {
 		p.apps[key] = app
 	}
 	switch {
+	case strings.HasPrefix(msg, msgCause):
+		p.cause[key] = ""
+		if m := expired.FindStringSubmatch(msg); m != nil {
+			// The last value wins, since the interval changes when the pod restarts.
+			d, err := time.ParseDuration(m[2])
+			switch {
+			case err != nil:
+			case m[1] != "":
+				p.cause[key], p.hardTime = causeHard, d
+			default:
+				p.cause[key], p.interval = causePeriodic, d
+			}
+		}
 	case msg == msgReconciled:
+		cause := p.cause[key]
+		delete(p.cause, key)
 		ms, err := strconv.ParseFloat(f["time_ms"], 64)
 		if err != nil {
 			return
@@ -119,6 +146,14 @@ func (p *podLog) record(f map[string]string) {
 		app.Count++
 		app.TotalMs += ms
 		app.ByLevel[level] = append(app.ByLevel[level], ms)
+		switch cause {
+		case causePeriodic:
+			app.Periodic.Count++
+			app.Periodic.Ms += ms
+		case causeHard:
+			app.Hard.Count++
+			app.Hard.Ms += ms
+		}
 		for k, v := range f {
 			if strings.HasSuffix(k, "_ms") && k != "time_ms" {
 				if n, err := strconv.ParseFloat(v, 64); err == nil {
@@ -218,6 +253,7 @@ func mergeLogs(pods []*podLog, now time.Time) model.Logs {
 		out.Lines += p.lines
 		out.RefreshLogged = out.RefreshLogged || p.refreshSeen
 		out.DebugLogged = out.DebugLogged || p.debugSeen
+		out.Interval, out.HardInterval = max(out.Interval, p.interval), max(out.HardInterval, p.hardTime)
 		if p.first.IsZero() {
 			continue
 		}
@@ -236,6 +272,8 @@ func mergeLogs(pods []*podLog, now time.Time) model.Logs {
 			if span > 0 {
 				t.PerHour += float64(a.Count) / span.Hours()
 			}
+			addRefreshes(&t.Periodic, a.Periodic, span)
+			addRefreshes(&t.Hard, a.Hard, span)
 			t.ManifestMs = append(t.ManifestMs, a.ManifestMs...)
 			for level, ms := range a.ByLevel {
 				t.ByLevel[level] = append(t.ByLevel[level], ms...)
@@ -252,4 +290,13 @@ func mergeLogs(pods []*podLog, now time.Time) model.Logs {
 		}
 	}
 	return out
+}
+
+func addRefreshes(total *model.Refreshes, r model.Refreshes, span time.Duration) {
+	total.Count += r.Count
+	total.Ms += r.Ms
+	if span > 0 {
+		total.PerHour += float64(r.Count) / span.Hours()
+		total.SecondsPerHour += r.Ms / 1000 / span.Hours()
+	}
 }

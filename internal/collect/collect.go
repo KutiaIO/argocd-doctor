@@ -173,6 +173,9 @@ func (c *collector) run(ctx context.Context) (*model.Snapshot, error) {
 	}
 	c.progress("Reading configuration, Applications and ApplicationSets")
 	snap.Config = c.config(ctx)
+	if len(repoServers) > 0 {
+		snap.Config.LsRemoteLimit = max(0, setting(mainContainer(repoServers[0], "repo-server"), "", "ARGOCD_GIT_LS_REMOTE_PARALLELISM_LIMIT", snap.Config.LsRemoteLimit))
+	}
 	if snap.Apps, err = c.applications(ctx, snap.Config); err != nil {
 		return nil, fmt.Errorf("list Applications: %w", err)
 	}

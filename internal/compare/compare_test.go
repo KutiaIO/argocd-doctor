@@ -104,6 +104,18 @@ func TestSkippedRuleIsNotResolved(t *testing.T) {
 	}
 }
 
+func TestSubjectWithoutDataIsNotResolved(t *testing.T) {
+	missed := result("7", finding("other", 9, "s per fetch"))
+	missed.Unchecked = []string{"repo"}
+	with := result("7", finding("repo", 9, "s per fetch"), finding("other", 9, "s per fetch"))
+	if f := find(t, compareReports(t, reportAt(1, 1, with), reportAt(5, 1, missed)), "7", "repo"); f.State != Unchecked || f.Trend != Unknown {
+		t.Errorf("after: %+v", f)
+	}
+	if f := find(t, compareReports(t, reportAt(1, 1, missed), reportAt(5, 1, with)), "7", "repo"); f.State != Unchecked {
+		t.Errorf("before: %+v", f)
+	}
+}
+
 func TestMissingMetric(t *testing.T) {
 	before, after := reportAt(1, 5), reportAt(5, 5)
 	after.Metrics = []scan.Metric{{ID: "git_requests", Value: 3}}

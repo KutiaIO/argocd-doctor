@@ -7,7 +7,7 @@ Find out why an Argo CD installation is slow. `argocd-doctor` measures it, shows
 - **Local.** No telemetry. It talks to your cluster and, if you ask, to your Prometheus.
 - **Works with AI clients.** The same binary is a local MCP server.
 
-This is an early version (v0.2). The thresholds are heuristics, so check each finding before you act on it.
+This is an early version (v0.3). The thresholds are heuristics, so check each finding before you act on it.
 
 ## What it checks
 
@@ -19,6 +19,9 @@ This is an early version (v0.2). The thresholds are heuristics, so check each fi
 | 4. Self-heal conflict | Applications synced again and again to the same revision, because something else changes them back | Applications, and controller logs at `info` |
 | 5. Unbalanced shards | Application controller shards that do much more work than the others | Metrics |
 | 6. Capacity and high availability | Components that are at their limit or that crash, and which change would help | Metrics |
+| 7. Slow Git | Repositories where fetching code takes too long, and whether the repository or the Git server is the likely cause | Metrics |
+| 8. Reconciliation too frequent | A periodic refresh that is too short for the number of Applications, with a suggested interval | Controller logs at `info` |
+| 9. Oversized Application | Applications with so many resources that comparing them is slow | Applications, and controller logs at `info` |
 
 A rule that lacks data is reported as `SKIPPED`, with the reason. It never counts as "no problem found".
 
@@ -34,6 +37,19 @@ Rule 6 looks at what limits Argo CD, and suggests a different change for each ca
 | A component with a single pod crashed in the last 7 days | Fix the cause, then consider the high availability manifests |
 
 The [high availability manifests](https://argo-cd.readthedocs.io/en/stable/operator-manual/high_availability/) are mostly about surviving the loss of a pod or node. They run 2 repo-servers, which can also help with speed, but still a single application controller. The report always says which components run with a single pod. It cannot know what an outage costs you.
+
+### Slow Git or slow repo-server
+
+Both make Argo CD wait for manifests, but they need different fixes. More repo-server replicas do not make a slow Git server faster.
+
+| What rule 7 sees | What it suggests |
+|---|---|
+| Fetches are slow, but listing branches is fast | Fetch less data. From v3.3, Argo CD can clone without the history |
+| Most repositories on the same server are slow to answer | Check the Git server and the network |
+| The limit of concurrent `ls-remote` requests is set | Raise it |
+| The repo-server is at its CPU limit | Fix that first, with rule 6 |
+
+When Git is slow, rule 6 says so too, instead of suggesting more replicas.
 
 ## Install
 
@@ -110,7 +126,7 @@ argocd-doctor scan --context prod --output json > after.json
 argocd-doctor compare before.json after.json
 ```
 
-It shows how the load changed (lower counts as better), and which findings were resolved, are still there or are new. A change of less than 10% counts as the same. The comparison warns when the two scans are hard to compare, for example because they cover different periods. If a rule did not run in one of the scans, its findings are never reported as resolved.
+It shows how the load changed (lower counts as better), and which findings were resolved, are still there or are new. A change of less than 10% counts as the same. The comparison warns when the two scans are hard to compare, for example because they cover different periods. If a rule did not run in one of the scans, or had no data about a repository or Application, its findings are never reported as resolved.
 
 When a full queue starts to drain, Argo CD does more work at the same time, so the other load numbers can go up. Look at the wait for a reconciliation in that case.
 
@@ -173,6 +189,9 @@ Before v3.5, Argo CD only logs what triggered a refresh at `debug` level. Rules 
 - When an admission webhook changes a request, Kubernetes records the program that sent the request, not the webhook.
 - Rule 5 cannot see clusters that are assigned to a shard by hand, because that is stored in a Secret.
 - Rule 6 uses averages, so it can miss short peaks. The CPU of Helm, Kustomize and other child processes is not included. With Prometheus, it needs metrics with a `pod` label.
+- Rule 7 needs at least 3 Git requests to a repository. Without Prometheus, it uses the average since the repo-server pods started when the scan sees fewer than 5, so an old problem can still show. It cannot count failures by repository, because Argo CD records them under a local folder name.
+- Rule 8 stays silent when the refresh is short but cheap. The interval comes from the logs, so it is the one in use, even if the ConfigMap changed later.
+- Rule 9 looks only at Applications with 500 resources or more, and only reports those that take 1 second or more in the steps that depend on that number. Argo CD documents no limit.
 - Logs only go back as far as the current log file of each pod. The report shows the period they really cover.
 
 ## Add a rule

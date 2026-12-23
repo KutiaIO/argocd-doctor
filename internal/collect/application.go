@@ -102,14 +102,20 @@ func parseApplication(u unstructured.Unstructured) (model.Application, error) {
 		}
 		app.SelfHeal = on(p.Automated.SelfHeal, false) && on(p.Automated.Enabled, true)
 	}
-	seen := map[model.GroupKind]bool{}
+	app.Resources = len(raw.Status.Resources)
+	app.KindCounts = map[model.GroupKind]int{}
+	namespaces := map[string]bool{}
 	for _, r := range raw.Status.Resources {
 		gk := model.GroupKind{Group: r.Group, Kind: r.Kind}
-		if !seen[gk] {
-			seen[gk] = true
+		if app.KindCounts[gk] == 0 {
 			app.Managed = append(app.Managed, gk)
 		}
+		app.KindCounts[gk]++
+		if r.Namespace != "" {
+			namespaces[r.Namespace] = true
+		}
 	}
+	app.Namespaces = len(namespaces)
 	if op := raw.Status.OperationState; op != nil {
 		app.LastSync.Automated = op.Operation.InitiatedBy.Automated
 		app.LastSync.FinishedAt, _ = time.Parse(time.RFC3339, op.FinishedAt)

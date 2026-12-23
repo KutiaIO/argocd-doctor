@@ -69,6 +69,8 @@ type Result struct {
 	Reason   string    `json:"reason,omitempty" jsonschema:"why the rule was skipped"`
 	Notes    []string  `json:"notes,omitempty" jsonschema:"limits of this result"`
 	Findings []Finding `json:"findings,omitempty"`
+
+	Unchecked []string `json:"unchecked,omitempty" jsonschema:"subjects without enough data to tell whether they have the problem"`
 }
 
 func skipped(reason string) Result { return Result{Status: Skipped, Reason: reason} }
@@ -83,7 +85,7 @@ type Rule interface {
 
 // All returns every rule, in the order they are reported.
 func All() []Rule {
-	return []Rule{NoisyResource{}, Monorepo{}, Outlier{}, SelfHealConflict{}, ShardImbalance{}, CapacityLimit{}}
+	return []Rule{NoisyResource{}, Monorepo{}, Outlier{}, SelfHealConflict{}, ShardImbalance{}, CapacityLimit{}, SlowGit{}, RefreshInterval{}, OversizedApp{}}
 }
 
 // Run evaluates the rules and sorts the findings of each by severity.

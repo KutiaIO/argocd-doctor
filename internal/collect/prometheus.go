@@ -208,6 +208,18 @@ func (p *prometheus) collect(ctx context.Context, controllerPods, repoPods []str
 		{"sum by (repo, request_type) (" + p.increase(metricGit) + ")", func(s promSample) {
 			r.git[gitKey{s.labels["repo"], s.labels["request_type"]}] += s.value / p.window.Hours()
 		}},
+		{"sum by (repo, request_type) (" + p.increase(metricGitTime+"_sum") + ")", func(s promSample) {
+			key := gitKey{s.labels["repo"], s.labels["request_type"]}
+			t := r.gitTime[key]
+			t.window.seconds += s.value
+			r.gitTime[key] = t
+		}},
+		{"sum by (repo, request_type) (" + p.increase(metricGitTime+"_count") + ")", func(s promSample) {
+			key := gitKey{s.labels["repo"], s.labels["request_type"]}
+			t := r.gitTime[key]
+			t.window.count += s.value
+			r.gitTime[key] = t
+		}},
 		{byQueue + p.increase(metricQueueWork+"_sum", queueNames) + ")", func(s promSample) { queue(s.labels).Busy = s.value / seconds }},
 		{byQueue + p.increase(metricQueueWait+"_count", queueNames) + ")", func(s promSample) { queue(s.labels).PerMinute = s.value / minutes }},
 		// The query above comes first, because this one divides by its result.

@@ -64,6 +64,10 @@ type Application struct {
 	Managed        []GroupKind // types listed in status.resources
 	SelfHeal       bool        // automated sync with self-heal is on
 	LastSync       LastSync
+
+	Resources  int               // entries in status.resources
+	KindCounts map[GroupKind]int // the same, by type
+	Namespaces int               // different namespaces among them
 }
 
 // LastSync describes the most recent sync operation, from status.operationState.
@@ -113,6 +117,7 @@ type Config struct {
 	StatusProcessors     int // of each controller pod
 	OperationProcessors  int
 	RepoParallelismLimit int // 0 means no limit
+	LsRemoteLimit        int // concurrent ls-remote requests, 0 means no limit
 
 	ControllerLogLevel string
 	AppNamespaces      []string
@@ -192,11 +197,15 @@ type EventRate struct {
 	Excluded  bool // already matched by resource.exclusions
 }
 
-// GitRequests is argocd_git_request_total for one repository.
+// GitRequests has the Git requests of one type to one repository, over all
+// repo-servers: argocd_git_request_total and argocd_git_request_duration_seconds.
 type GitRequests struct {
-	Repo    string
-	Type    string // "fetch" or "ls-remote"
-	PerHour float64
+	Repo        string
+	Type        string // "fetch" or "ls-remote"
+	PerHour     float64
+	MeanSeconds float64
+	Samples     int  // requests behind MeanSeconds, 0 when it is unknown
+	SinceStart  bool // MeanSeconds covers the life of the pods, not the window
 }
 
 // Logs holds what was extracted from the application controller logs.
@@ -207,6 +216,8 @@ type Logs struct {
 	Span          time.Duration // longest period covered by a pod
 	RefreshLogged bool          // refresh causes appear at the current log level
 	DebugLogged   bool
+	Interval      time.Duration           // between periodic refreshes, 0 when none was logged
+	HardInterval  time.Duration           // the same for periodic hard refreshes
 	Apps          map[string]*AppActivity // by namespace/name
 }
 
@@ -220,6 +231,16 @@ type AppActivity struct {
 	ManifestMs  []float64          // manifests_ms of each "GetRepoObjs stats"
 	RefreshedBy map[GroupKind]int  // refreshes requested by resource type
 	AutoSyncs   map[string]int     // automated syncs started, by target revision
+	Periodic    Refreshes          // reconciliations that only happened because time passed
+	Hard        Refreshes          // the same, for periodic hard refreshes
+}
+
+// Refreshes counts reconciliations with the same cause.
+type Refreshes struct {
+	Count          int
+	Ms             float64
+	PerHour        float64
+	SecondsPerHour float64
 }
 
 // NewAppActivity returns an empty AppActivity.

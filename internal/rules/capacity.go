@@ -79,6 +79,11 @@ func cpuEvidence(pod string, c model.CPU) string {
 	return fmt.Sprintf("%s uses %s of the %s CPU cores of its limit (%.0f%%).", pod, Number(c.Used), Number(c.Limit), 100*c.Used/c.Limit)
 }
 
+func queueLimited(q model.QueueLoad) bool {
+	waits := q.Wait >= queueWait && q.PerMinute >= queueMinPerMin
+	return q.Processors > 0 && (waits || q.Busy >= queueBusyShare*float64(q.Processors))
+}
+
 func queueFinding(s *model.Snapshot, subject, work, key string, standard int, load func(model.ControllerLoad) model.QueueLoad, repoLimited bool) (Finding, bool) {
 	var worst model.ControllerLoad
 	score := 0.0
@@ -88,8 +93,7 @@ func queueFinding(s *model.Snapshot, subject, work, key string, standard int, lo
 			continue
 		}
 		busy := q.Busy / float64(q.Processors)
-		waits := q.Wait >= queueWait && q.PerMinute >= queueMinPerMin
-		if (busy >= queueBusyShare || waits) && busy+q.Wait > score {
+		if queueLimited(q) && busy+q.Wait > score {
 			worst, score = c, busy+q.Wait
 		}
 	}
@@ -136,12 +140,15 @@ func queueFinding(s *model.Snapshot, subject, work, key string, standard int, lo
 		f.Fix += " The high availability manifests do not help here, because they also run a single controller."
 		f.Risk = "Low. The controller restarts when its limit changes, and rebuilds its caches."
 	case subject == "reconciliation queue" && repoLimited:
-		f.Fix = "The processors wait for the repo-server, which is at its limit too. Fix the repo-server first, with more replicas and the finding of rule 2 if there is one. More processors would only send it more requests."
+		f.Fix = "The processors wait for the repo-server, which is at its limit too. Fix the repo-server first, with its own finding. More processors would only send it more requests."
 		f.Risk = "No setting of the controller is suggested, because it is not the cause."
 	default:
 		f.Fix = "Give the controller more processors. For 1000 Applications, the Argo CD documentation uses 50 to compare and 25 to sync."
 		f.YAML = fmt.Sprintf("# argocd-cmd-params-cm. Restart the application controller to apply it.\ndata:\n  %s: \"%d\"\n", key, max(q.Processors*2, standard))
 		f.Risk = "Low to medium. More processors use more CPU and memory, and send more requests to the repo-server and to the Kubernetes API."
+		if slow := slowRepos(s); share >= manifestShare && len(slow) > 0 {
+			f.Fix = "Fix the slow Git of rule 7 first, because the processors spend most of their time waiting for manifests. If the queue is still long after that, give the controller more processors. For 1000 Applications, the Argo CD documentation uses 50 to compare and 25 to sync."
+		}
 		if share >= manifestShare {
 			f.Risk += " The repo-server can become the next limit, so scan again after the change."
 		}
@@ -210,6 +217,12 @@ func repoServerFinding(s *model.Snapshot) (Finding, bool) {
 		f.Fix = "The parallelism limit holds requests back while there is CPU left. Raise it, or add repo-server replicas."
 		f.YAML = fmt.Sprintf("# argocd-cmd-params-cm. Restart the repo-server to apply it.\ndata:\n  reposerver.parallelism.limit: \"%d\"\n", parallelism*2)
 		f.Risk = "Medium. This limit protects the repo-server from running out of memory, so watch its memory after the change."
+		return f, true
+	}
+	if slow := slowRepos(s); len(slow) > 0 && !busyCPU {
+		f.Evidence = append(f.Evidence, "Git requests are slow, as rule 7 shows, and each one counts here until it ends.")
+		f.Fix = "Fix the slow Git of rule 7 first, and scan again. These requests wait for the Git server and not for the CPU of the repo-server, so more replicas would hardly help."
+		f.Risk = "No setting of the repo-server is suggested, because it is not the cause."
 		return f, true
 	}
 	f.Fix = "Add repo-server replicas. If rule 2 has a finding, fix it too, since it is a common cause of needless manifest generation."

@@ -157,12 +157,22 @@ func (c *Comparison) findings(before, after *scan.Report) {
 		}
 		return out
 	}
+	unchecked := func(r *scan.Report) map[key]bool {
+		out := map[key]bool{}
+		for _, res := range r.Rules {
+			for _, subject := range res.Unchecked {
+				out[key{res.ID, subject}] = true
+			}
+		}
+		return out
+	}
 	ranBefore, ranAfter := ran(before), ran(after)
+	missedBefore, missedAfter := unchecked(before), unchecked(after)
 	index := map[key]int{}
 	for _, res := range before.Rules {
 		for _, f := range res.Findings {
 			state, t := Resolved, Better
-			if !ranAfter[res.ID] {
+			if !ranAfter[res.ID] || missedAfter[key{res.ID, f.Subject}] {
 				state, t = Unchecked, Unknown
 			}
 			index[key{res.ID, f.Subject}] = len(c.Findings)
@@ -174,7 +184,7 @@ func (c *Comparison) findings(before, after *scan.Report) {
 			i, ok := index[key{res.ID, f.Subject}]
 			if !ok {
 				state, t := New, Worse
-				if !ranBefore[res.ID] {
+				if !ranBefore[res.ID] || missedBefore[key{res.ID, f.Subject}] {
 					state, t = Unchecked, Unknown
 				}
 				c.Findings = append(c.Findings, FindingChange{Rule: res.ID, Subject: f.Subject, State: state, Trend: t, After: side(f)})

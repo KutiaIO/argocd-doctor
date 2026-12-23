@@ -30,3 +30,12 @@ func NormalizeRepo(repo string) string {
 	}
 	return strings.TrimSuffix(strings.TrimSuffix(r, "/"), ".git")
 }
+
+// RepoHost returns the host of a repository address, or "" without one.
+func RepoHost(repo string) string {
+	host, _, ok := strings.Cut(NormalizeRepo(repo), "/")
+	if !ok {
+		return ""
+	}
+	return host
+}
