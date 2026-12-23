@@ -15,12 +15,12 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/spf13/cobra"
 
-	"github.com/hmizael/argocd-doctor/internal/collect"
-	"github.com/hmizael/argocd-doctor/internal/compare"
-	"github.com/hmizael/argocd-doctor/internal/mcpserver"
-	"github.com/hmizael/argocd-doctor/internal/report"
-	"github.com/hmizael/argocd-doctor/internal/rules"
-	"github.com/hmizael/argocd-doctor/internal/scan"
+	"github.com/KutiaIO/argocd-doctor/internal/collect"
+	"github.com/KutiaIO/argocd-doctor/internal/compare"
+	"github.com/KutiaIO/argocd-doctor/internal/mcpserver"
+	"github.com/KutiaIO/argocd-doctor/internal/report"
+	"github.com/KutiaIO/argocd-doctor/internal/rules"
+	"github.com/KutiaIO/argocd-doctor/internal/scan"
 )
 
 var version = "" // set with -ldflags "-X main.version=..."

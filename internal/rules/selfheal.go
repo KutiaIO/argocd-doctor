@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hmizael/argocd-doctor/internal/model"
+	"github.com/KutiaIO/argocd-doctor/internal/model"
 )
 
 // Thresholds of rule 4. In v3 the self-heal backoff grows to 5 minutes, so a

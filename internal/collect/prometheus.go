@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hmizael/argocd-doctor/internal/model"
+	"github.com/KutiaIO/argocd-doctor/internal/model"
 )
 
 // prometheus reads metrics from a Prometheus-compatible HTTP API.

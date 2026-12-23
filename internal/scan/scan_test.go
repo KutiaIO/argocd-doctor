@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hmizael/argocd-doctor/internal/model"
-	"github.com/hmizael/argocd-doctor/internal/rules"
+	"github.com/KutiaIO/argocd-doctor/internal/model"
+	"github.com/KutiaIO/argocd-doctor/internal/rules"
 )
 
 const secretWord = "acme"

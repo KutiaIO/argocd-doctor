@@ -3,7 +3,7 @@ package rules
 import (
 	"testing"
 
-	"github.com/hmizael/argocd-doctor/internal/model"
+	"github.com/KutiaIO/argocd-doctor/internal/model"
 )
 
 func sharded(algorithm string, shards ...model.Shard) *model.Snapshot {

@@ -7,10 +7,10 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/hmizael/argocd-doctor/internal/anonymize"
-	"github.com/hmizael/argocd-doctor/internal/collect"
-	"github.com/hmizael/argocd-doctor/internal/model"
-	"github.com/hmizael/argocd-doctor/internal/rules"
+	"github.com/KutiaIO/argocd-doctor/internal/anonymize"
+	"github.com/KutiaIO/argocd-doctor/internal/collect"
+	"github.com/KutiaIO/argocd-doctor/internal/model"
+	"github.com/KutiaIO/argocd-doctor/internal/rules"
 )
 
 // Report is the result of a scan.
