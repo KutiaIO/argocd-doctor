@@ -282,6 +282,10 @@ func fakePrometheus(t *testing.T, installations int) *prometheus {
 			add("7", map[string]string{"pod": "c-0"})
 		case strings.Contains(q, metricReconcile+"_sum"):
 			add("300", map[string]string{"pod": "c-0"})
+		case strings.Contains(q, metricGitTime+"_sum"):
+			add("60", map[string]string{"repo": "r", "request_type": "fetch"})
+		case strings.Contains(q, metricGitTime+"_count"):
+			add("10", map[string]string{"repo": "r", "request_type": "fetch"})
 		case strings.Contains(q, metricGit):
 			add("10", map[string]string{"repo": "r", "request_type": "fetch"})
 		}
@@ -361,6 +365,9 @@ status:
 	if app.Key() != "team-a/web" || app.ApplicationSet != "teams" || len(app.Sources) != 2 || app.Sources[0].ValueFiles[0] != "../v.yaml" ||
 		len(app.Managed) != 2 || !app.SelfHeal || app.LastSync.HealAttempts != 4 || !app.LastSync.Automated || app.Server != "https://b" || app.LastSync.FinishedAt.IsZero() || len(app.LastSync.Resources) != 1 || app.LastSync.Resources[0].Namespace != "x" {
 		t.Errorf("got %+v", app)
+	}
+	if app.Resources != 3 || app.KindCounts[model.GroupKind{Group: "apps", Kind: "Deployment"}] != 2 || app.Namespaces != 1 {
+		t.Errorf("resources: %d in %d namespaces, %v", app.Resources, app.Namespaces, app.KindCounts)
 	}
 	if parse("spec: {source: {repoURL: r}, syncPolicy: {automated: {enabled: false, selfHeal: true}}}").SelfHeal {
 		t.Error("self-heal does nothing when automated sync is disabled")

@@ -23,13 +23,13 @@ func troubled() *model.Snapshot {
 		Context: "acme-prod", Namespace: "acme-argocd", Controllers: 2, ArgoVersion: "v3.6.7",
 		Config: model.Config{Known: true, IgnoreUpdatesEnabled: true, IgnoreAllStatus: true},
 		Events: model.Events{Available: true, Source: "Prometheus", Window: time.Hour, Rates: []model.EventRate{{Server: server, GroupKind: widget, PerMinute: 900}}},
-		Logs:   model.Logs{Available: true, Span: time.Hour, Apps: map[string]*model.AppActivity{}},
+		Logs:   model.Logs{Available: true, Span: time.Hour, Interval: 30 * time.Second, Apps: map[string]*model.AppActivity{}},
 		Shards: []model.Shard{
 			{Name: "acme-controller-0", Apps: 30, Clusters: []string{server, "https://acme-2"}, ReconcileSeconds: 100},
 			{Name: "acme-controller-1", ReconcileSeconds: 1},
 		},
 		ClusterNames: map[string]string{server: "acme-prod-eu"},
-		GitRequests:  []model.GitRequests{{Repo: "https://git.acme.com/x/mono", Type: "fetch", PerHour: 5}},
+		GitRequests:  []model.GitRequests{{Repo: "https://git.acme.com/x/mono", Type: "fetch", PerHour: 5, MeanSeconds: 12, Samples: 5}},
 		AppSets:      []model.ApplicationSet{{Namespace: "acme-argocd", Name: "acme-set"}},
 		Warnings:     []model.Warning{{Message: "Something failed.", Detail: "dial k8s.acme.internal"}},
 	}
@@ -48,6 +48,11 @@ func troubled() *model.Snapshot {
 		a := model.NewAppActivity()
 		a.Count, a.PerHour, a.TotalMs = 20, 20, 2000
 		a.ByLevel[2] = []float64{100, 100, 100}
+		a.Periodic = model.Refreshes{Count: 18, Ms: 1800, PerHour: 18, SecondsPerHour: 1500}
+		if i == 6 {
+			app.Resources, app.Namespaces, app.KindCounts = 900, 3, map[model.GroupKind]int{widget: 900}
+			a.StepMs["diff_ms"] = 3 * 2000
+		}
 		if i == 4 {
 			a.ByLevel[2] = []float64{9000, 9000, 9000}
 			a.StepMs["git_ms"] = 9000
@@ -78,7 +83,7 @@ func troubled() *model.Snapshot {
 
 func TestEveryRuleFindsItsProblem(t *testing.T) {
 	r := Evaluate(troubled(), false)
-	if len(r.Rules) != 6 {
+	if len(r.Rules) != 9 {
 		t.Fatalf("%d rules", len(r.Rules))
 	}
 	for _, res := range r.Rules {

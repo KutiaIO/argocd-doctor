@@ -33,6 +33,7 @@ func allowedKey(key string) bool {
 		"controller.status.processors",
 		"controller.operation.processors",
 		"reposerver.parallelism.limit",
+		"reposerver.git.lsremote.parallelism.limit",
 		"application.namespaces":
 		return true
 	}
@@ -83,6 +84,7 @@ func parseConfig(cm, params map[string]string) (model.Config, []model.Warning) {
 		StatusProcessors:     intOr(params["controller.status.processors"], 20),
 		OperationProcessors:  intOr(params["controller.operation.processors"], 10),
 		RepoParallelismLimit: intOr(params["reposerver.parallelism.limit"], 0),
+		LsRemoteLimit:        intOr(params["reposerver.git.lsremote.parallelism.limit"], 0),
 	}
 	var warnings []model.Warning
 	warn := func(key string, err error) {

@@ -166,17 +166,22 @@ func Snapshot(snap *model.Snapshot) {
 }
 
 // newRepoNamer gives the HTTPS and SSH addresses of a repository the same name.
+// The host stays a separate part, because rule 7 compares repositories on it.
 func newRepoNamer(repos map[string]bool) func(string) string {
-	normalized := map[string]bool{}
+	normalized, hosts := map[string]bool{}, map[string]bool{}
 	for r := range repos {
 		normalized[model.NormalizeRepo(r)] = true
+		hosts[model.RepoHost(r)] = true
 	}
-	n := newNamer("repo", normalized)
+	n, host := newNamer("repo", normalized), newNamer("host", hosts)
 	return func(r string) string {
 		if r == "" {
 			return ""
 		}
 		name := n.get(model.NormalizeRepo(r))
+		if h := host.get(model.RepoHost(r)); h != "" {
+			name = h + "/" + name
+		}
 		if strings.HasPrefix(r, "oci://") {
 			return "oci://" + name
 		}

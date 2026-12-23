@@ -2,6 +2,7 @@ package collect
 
 import (
 	"io"
+	"math"
 	"sort"
 	"time"
 
@@ -21,6 +22,7 @@ const (
 	metricAppInfo     = "argocd_app_info"
 	metricReconcile   = "argocd_app_reconcile"
 	metricGit         = "argocd_git_request_total"
+	metricGitTime     = "argocd_git_request_duration_seconds"
 	metricPending     = "argocd_repo_pending_request_total"             // a gauge, in spite of its name
 	metricLimitWait   = "argocd_repo_parallelism_wait_duration_seconds" // from v3.5
 	metricCPU         = "process_cpu_seconds_total"
@@ -39,6 +41,14 @@ type eventKey struct {
 
 type gitKey struct{ repo, kind string }
 
+// minWindowSamples is how many Git requests a short window needs for a mean.
+// With fewer, the mean since the pods started says more.
+const minWindowSamples = 5
+
+// gitTimes is the duration of the requests in the window, and since the pods
+// started when that is known.
+type gitTimes struct{ window, start waitTotals }
+
 // podMetrics is one reading of the metrics endpoint of a pod.
 type podMetrics struct {
 	at           time.Time
@@ -48,6 +58,7 @@ type podMetrics struct {
 	reconcileSum float64
 	events       map[eventKey]float64
 	git          map[gitKey]float64
+	gitTime      map[gitKey]waitTotals
 	queues       map[string]queueTotals
 	cpu          float64 // seconds
 	pending      float64
@@ -85,7 +96,7 @@ func parseMetrics(r io.Reader, at time.Time) (*podMetrics, error) {
 		return nil, err
 	}
 	m := &podMetrics{
-		at: at, clusters: map[string]string{}, events: map[eventKey]float64{}, git: map[gitKey]float64{}, queues: map[string]queueTotals{},
+		at: at, clusters: map[string]string{}, events: map[eventKey]float64{}, git: map[gitKey]float64{}, gitTime: map[gitKey]waitTotals{}, queues: map[string]queueTotals{},
 	}
 	each := func(name string, f func(labels map[string]string, metric *dto.Metric)) {
 		for _, metric := range families[name].GetMetric() {
@@ -105,6 +116,9 @@ func parseMetrics(r io.Reader, at time.Time) (*podMetrics, error) {
 	})
 	each(metricGit, func(l map[string]string, v *dto.Metric) {
 		m.git[gitKey{l["repo"], l["request_type"]}] += v.GetCounter().GetValue()
+	})
+	each(metricGitTime, func(l map[string]string, v *dto.Metric) {
+		m.gitTime[gitKey{l["repo"], l["request_type"]}] = waitTotals{v.GetHistogram().GetSampleSum(), float64(v.GetHistogram().GetSampleCount())}
 	})
 	each(metricQueueWait, func(l map[string]string, v *dto.Metric) {
 		q := m.queues[l["name"]]
@@ -137,6 +151,7 @@ func increase(before, after float64) float64 {
 type metricsResult struct {
 	events       map[eventKey]float64 // per minute
 	git          map[gitKey]float64   // per hour
+	gitTime      map[gitKey]gitTimes
 	clusterNames map[string]string
 	shards       []model.Shard
 	controllers  []model.ControllerLoad
@@ -145,7 +160,7 @@ type metricsResult struct {
 
 func newMetricsResult() *metricsResult {
 	return &metricsResult{
-		events: map[eventKey]float64{}, git: map[gitKey]float64{}, clusterNames: map[string]string{},
+		events: map[eventKey]float64{}, git: map[gitKey]float64{}, gitTime: map[gitKey]gitTimes{}, clusterNames: map[string]string{},
 	}
 }
 
@@ -192,6 +207,14 @@ func (r *metricsResult) addRepoServer(pod string, before, after *podMetrics) {
 	for key, value := range after.git {
 		r.git[key] += increase(before.git[key], value) / hours
 	}
+	for key, value := range after.gitTime {
+		t := r.gitTime[key]
+		t.window.seconds += increase(before.gitTime[key].seconds, value.seconds)
+		t.window.count += increase(before.gitTime[key].count, value.count)
+		t.start.seconds += value.seconds
+		t.start.count += value.count
+		r.gitTime[key] = t
+	}
 	r.repoServers = append(r.repoServers, model.RepoServerLoad{
 		Pod:       pod,
 		Pending:   (before.pending + after.pending) / 2,
@@ -225,7 +248,16 @@ func (r *metricsResult) eventRates(cfg model.Config) []model.EventRate {
 func (r *metricsResult) gitRequests() []model.GitRequests {
 	var out []model.GitRequests
 	for key, rate := range r.git {
-		out = append(out, model.GitRequests{Repo: key.repo, Type: key.kind, PerHour: rate})
+		g := model.GitRequests{Repo: key.repo, Type: key.kind, PerHour: rate}
+		t := r.gitTime[key]
+		w := t.window
+		if w.count < minWindowSamples && t.start.count > w.count {
+			w, g.SinceStart = t.start, true
+		}
+		if g.Samples = int(math.Round(w.count)); g.Samples > 0 {
+			g.MeanSeconds = w.seconds / w.count
+		}
+		out = append(out, g)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Repo+out[i].Type < out[j].Repo+out[j].Type })
 	return out

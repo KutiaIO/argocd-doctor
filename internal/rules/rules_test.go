@@ -29,7 +29,11 @@ func healthy() *model.Snapshot {
 			{Server: server, GroupKind: configMap, PerMinute: 5},
 			{Server: server, GroupKind: deployment, PerMinute: 8},
 		}},
-		Logs: model.Logs{Available: true, Span: time.Hour, RefreshLogged: true, Apps: map[string]*model.AppActivity{}},
+		GitRequests: []model.GitRequests{
+			{Repo: "https://git.example.com/org/mono.git", Type: "fetch", PerHour: 6, MeanSeconds: 1.5, Samples: 6},
+			{Repo: "https://git.example.com/org/mono.git", Type: "ls-remote", PerHour: 30, MeanSeconds: 0.3, Samples: 30},
+		},
+		Logs: model.Logs{Available: true, Span: time.Hour, RefreshLogged: true, Interval: 2 * time.Minute, Apps: map[string]*model.AppActivity{}},
 		Capacity: model.Capacity{
 			Controllers: []model.ControllerLoad{quiet("controller-0"), quiet("controller-1")},
 			RepoServers: []model.RepoServerLoad{{Pod: "repo-0"}},
@@ -43,7 +47,8 @@ func healthy() *model.Snapshot {
 		app := model.Application{
 			Namespace: "argocd", Name: fmt.Sprintf("app-%02d", i), GeneratePaths: ".", SelfHeal: true,
 			Sources: []model.Source{{RepoURL: "https://git.example.com/org/mono.git", Path: fmt.Sprintf("apps/%d", i)}},
-			Managed: []model.GroupKind{configMap, deployment},
+			Managed: []model.GroupKind{configMap, deployment}, Resources: 12, Namespaces: 1,
+			KindCounts: map[model.GroupKind]int{configMap: 10, deployment: 2},
 		}
 		s.Apps = append(s.Apps, app)
 		a := model.NewAppActivity()
@@ -52,6 +57,7 @@ func healthy() *model.Snapshot {
 			a.ByLevel[2] = append(a.ByLevel[2], 200)
 		}
 		a.StepMs = map[string]float64{"git_ms": 2000, "diff_ms": 1000, "compare_app_state_ms": 5000}
+		a.Periodic = model.Refreshes{Count: 22, Ms: 22 * 200, PerHour: 22, SecondsPerHour: 4.4}
 		a.AutoSyncs = map[string]int{"rev-a": 1, "rev-b": 1}
 		s.Logs.Apps[app.Key()] = a
 	}
