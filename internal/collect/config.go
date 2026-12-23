@@ -13,7 +13,7 @@ import (
 const ignoreUpdatesPrefix = "resource.customizations.ignoreResourceUpdates."
 
 // Argo CD always excludes these, whatever the configuration says.
-// Source: util/settings/resources_filter.go, the same from v2.14 to v3.6.
+// Source: util/settings/resources_filter.go, the same from v2.12 to v3.6.
 var coreExclusions = []model.ResourceFilter{
 	{APIGroups: []string{"events.k8s.io", "metrics.k8s.io"}},
 	{APIGroups: []string{""}, Kinds: []string{"Event"}},
@@ -72,11 +72,11 @@ func (r ignoreRule) ignoresStatus() bool {
 }
 
 // parseConfig reads the settings of both ConfigMaps. A setting that cannot be
-// parsed is reported and skipped.
-func parseConfig(cm, params map[string]string) (model.Config, []model.Warning) {
+// parsed is reported and skipped. The version decides some of the defaults.
+func parseConfig(cm, params map[string]string, version string) (model.Config, []model.Warning) {
 	cfg := model.Config{
 		Known:                cm != nil,
-		IgnoreUpdatesEnabled: true,
+		IgnoreUpdatesEnabled: !model.BeforeVersion(version, 2, 14), // off by default before v2.14
 		IgnoreRules:          map[model.GroupKind]bool{},
 		Exclusions:           append([]model.ResourceFilter(nil), coreExclusions...),
 		ControllerLogLevel:   strings.ToLower(params["controller.log.level"]),

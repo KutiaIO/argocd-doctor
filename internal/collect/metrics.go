@@ -13,7 +13,7 @@ import (
 	"github.com/KutiaIO/argocd-doctor/internal/model"
 )
 
-// Metric names. Checked in v2.14.21, v3.4.19, v3.5.13 and v3.6.7
+// Metric names. Checked in v2.12.3, v2.14.21, v3.4.19, v3.5.13 and v3.6.7
 // (controller/metrics and reposerver/metrics).
 const (
 	metricEvents      = "argocd_cluster_events_total"
@@ -40,6 +40,10 @@ type eventKey struct {
 }
 
 type gitKey struct{ repo, kind string }
+
+func newGitKey(labels map[string]string) gitKey {
+	return gitKey{model.RepoWithoutLogin(labels["repo"]), labels["request_type"]}
+}
 
 // minWindowSamples is how many Git requests a short window needs for a mean.
 // With fewer, the mean since the pods started says more.
@@ -115,10 +119,12 @@ func parseMetrics(r io.Reader, at time.Time) (*podMetrics, error) {
 		m.events[eventKey{l["server"], model.GroupKind{Group: l["group"], Kind: l["kind"]}}] += v.GetCounter().GetValue()
 	})
 	each(metricGit, func(l map[string]string, v *dto.Metric) {
-		m.git[gitKey{l["repo"], l["request_type"]}] += v.GetCounter().GetValue()
+		m.git[newGitKey(l)] += v.GetCounter().GetValue()
 	})
 	each(metricGitTime, func(l map[string]string, v *dto.Metric) {
-		m.gitTime[gitKey{l["repo"], l["request_type"]}] = waitTotals{v.GetHistogram().GetSampleSum(), float64(v.GetHistogram().GetSampleCount())}
+		key := newGitKey(l)
+		total := m.gitTime[key]
+		m.gitTime[key] = waitTotals{total.seconds + v.GetHistogram().GetSampleSum(), total.count + float64(v.GetHistogram().GetSampleCount())}
 	})
 	each(metricQueueWait, func(l map[string]string, v *dto.Metric) {
 		q := m.queues[l["name"]]

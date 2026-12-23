@@ -121,13 +121,21 @@ func (NoisyResource) Evaluate(s *model.Snapshot) Result {
 		seen := observe(s, k)
 		f.Evidence = append(f.Evidence, seen.evidence...)
 		res.Notes = append(res.Notes, seen.notes...)
-		suggestNoisyFix(&f, k, managed > 0, s.Config, seen)
+		suggestNoisyFix(&f, k, managed > 0, s, seen)
+		if k.gk == application {
+			if n, perHour := healingApps(s); n > 0 {
+				f.Evidence = append(f.Evidence, fmt.Sprintf("Argo CD writes to an Application several times in each sync, and rule 4 found %s repeated syncs/hour in %s. They can cause many of these events.",
+					Number(perHour), plural(n, "Application", "Applications")))
+				f.Fix = "First fix what rule 4 reports, and scan again. If the type is still noisy: " + f.Fix
+			}
+		}
 		res.Findings = append(res.Findings, f)
 	}
 	return res
 }
 
-func suggestNoisyFix(f *Finding, k *noisyKind, managed bool, cfg model.Config, seen observation) {
+func suggestNoisyFix(f *Finding, k *noisyKind, managed bool, s *model.Snapshot, seen observation) {
+	cfg := s.Config
 	const healthNote = "Argo CD still reacts when the health of the resource changes."
 	switch {
 	case !managed && excludable(k.gk):
@@ -150,9 +158,16 @@ data:
 %s`, k.gk.Group, k.gk.Kind, clusters)
 		f.Risk = "Medium. The type disappears from the resource tree in the UI, and Applications can no longer deploy it. " +
 			"No Application lists it today, but check that none of them creates it indirectly and relies on seeing it."
+	case !managed && model.BeforeVersion(s.ArgoVersion, 2, 13):
+		f.Fix = "This type belongs to the resources that workloads create, so excluding it would break the resource tree and health. " +
+			"Argo CD can only ignore updates of such resources from v2.13 on, so upgrade it, or make the program that writes them do it less often."
+		f.Risk = "Depends on the upgrade. No setting of this version helps."
 	case !cfg.IgnoreUpdatesEnabled:
-		f.Fix = "Ignoring resource updates is turned off. Turn it on, which is the default."
-		f.YAML = "# argocd-cm\ndata:\n  resource.ignoreResourceUpdatesEnabled: \"true\"\n"
+		f.Fix = "Ignoring resource updates is turned off. Turn it on, which is the default from v2.14."
+		if !cfg.IgnoreAllStatus {
+			f.Fix = "Ignoring resource updates is turned off. Turn it on, and ignore changes that only touch the status of resources. Argo CD v3 does both by default."
+		}
+		f.YAML = ignoreStatusYAML(k.gk, cfg)
 		f.Risk = "Low. " + healthNote
 	case !managed:
 		f.Fix = "This type belongs to the resources that workloads create, so excluding it would break the resource tree and health. " +
@@ -175,7 +190,7 @@ metadata:
 		f.Risk = "Depends on that program. Nothing changes in Argo CD."
 	case !cfg.IgnoreAllStatus && !cfg.IgnoreRules[k.gk] && !seen.outsideStatus:
 		f.Fix = "Ignore changes that only touch the status of resources. Argo CD v3 does this by default; this installation does not."
-		f.YAML = "# argocd-cm\ndata:\n  resource.customizations.ignoreResourceUpdates.all: |\n    jsonPointers:\n      - /status\n"
+		f.YAML = ignoreStatusYAML(k.gk, cfg)
 		f.Risk = "Low. " + healthNote
 		if len(seen.fields) == 0 {
 			f.Risk += " If the changing field is outside status, this does not help."
@@ -198,6 +213,38 @@ metadata:
 		}
 		f.Risk = "Low to medium. " + healthNote + " A real change to an ignored field is only noticed at the next periodic refresh."
 	}
+}
+
+var application = model.GroupKind{Group: "argoproj.io", Kind: "Application"}
+
+// ignoreStatusYAML has the defaults of v3 that this configuration lacks. The
+// rules have no effect while the feature is off, as it is before v2.14, so the
+// YAML always turns it on.
+func ignoreStatusYAML(gk model.GroupKind, cfg model.Config) string {
+	out := "# argocd-cm\ndata:\n  resource.ignoreResourceUpdatesEnabled: \"true\"\n"
+	if !cfg.IgnoreAllStatus {
+		out += "  resource.customizations.ignoreResourceUpdates.all: |\n    jsonPointers:\n      - /status\n"
+	}
+	if gk == application && !cfg.IgnoreRules[gk] {
+		out += `  resource.customizations.ignoreResourceUpdates.argoproj.io_Application: |
+    jqPathExpressions:
+      - '.metadata.annotations."notified.notifications.argoproj.io"'
+      - '.metadata.annotations."argocd.argoproj.io/refresh"'
+      - '.operation'
+`
+	}
+	return out
+}
+
+// healingApps counts the Applications with repeated syncs, and those syncs.
+func healingApps(s *model.Snapshot) (apps int, perHour float64) {
+	for _, app := range s.Apps {
+		if r := repeatedSyncs(s, app.Key()); app.SelfHeal && r.found {
+			apps++
+			perHour += r.perHour
+		}
+	}
+	return apps, perHour
 }
 
 // excludable is conservative. Core, apps, batch and Argo types are part of the

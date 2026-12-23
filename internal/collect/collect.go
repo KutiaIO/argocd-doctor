@@ -171,8 +171,12 @@ func (c *collector) run(ctx context.Context) (*model.Snapshot, error) {
 	snap := &model.Snapshot{
 		Namespace: c.opts.Namespace, Controllers: len(controllers), ArgoVersion: argoVersion(controllers[0]),
 	}
+	if model.BeforeVersion(snap.ArgoVersion, 2, 12) || model.AtLeastVersion(snap.ArgoVersion, 3, 7) {
+		c.warn(fmt.Sprintf("Argo CD %s is outside the versions that this tool was checked against, v2.12 to v3.6. "+
+			"Check each suggestion in the documentation of your version.", snap.ArgoVersion), nil)
+	}
 	c.progress("Reading configuration, Applications and ApplicationSets")
-	snap.Config = c.config(ctx)
+	snap.Config = c.config(ctx, snap.ArgoVersion)
 	if len(repoServers) > 0 {
 		snap.Config.LsRemoteLimit = max(0, setting(mainContainer(repoServers[0], "repo-server"), "", "ARGOCD_GIT_LS_REMOTE_PARALLELISM_LIMIT", snap.Config.LsRemoteLimit))
 	}
@@ -247,7 +251,7 @@ func argoVersion(pod corev1.Pod) string {
 	return ""
 }
 
-func (c *collector) config(ctx context.Context) model.Config {
+func (c *collector) config(ctx context.Context, version string) model.Config {
 	read := func(name string) map[string]string {
 		cm, err := c.kube.CoreV1().ConfigMaps(c.opts.Namespace).Get(ctx, name, metav1.GetOptions{})
 		if err != nil {
@@ -256,7 +260,7 @@ func (c *collector) config(ctx context.Context) model.Config {
 		}
 		return filterKeys(cm.Data)
 	}
-	cfg, warnings := parseConfig(read("argocd-cm"), read("argocd-cmd-params-cm"))
+	cfg, warnings := parseConfig(read("argocd-cm"), read("argocd-cmd-params-cm"), version)
 	for _, w := range warnings {
 		c.warn(w.Message, errors.New(w.Detail))
 	}

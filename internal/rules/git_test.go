@@ -102,7 +102,7 @@ func TestSlowGitNeedsSamples(t *testing.T) {
 
 func TestAtLeastVersion(t *testing.T) {
 	for v, want := range map[string]bool{"v3.3.0": true, "v3.10.1": true, "v4.0.0": true, "v3.2.9": false, "v2.14.21": false, "": false, "latest": false} {
-		if got := atLeastVersion(v, 3, 3); got != want {
+		if got := model.AtLeastVersion(v, 3, 3); got != want {
 			t.Errorf("%q: got %v", v, got)
 		}
 	}

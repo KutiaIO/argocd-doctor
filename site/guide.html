@@ -171,7 +171,7 @@ argocd-doctor compare before.json after.json</code></pre></div>
 </section>
 <section id="versions" aria-labelledby="versions-title">
 <h2 id="versions-title">Supported versions</h2>
-<p>Metrics, log messages and settings were checked in the source code of Argo CD v2.14.21, v3.4.19, v3.5.13 and v3.6.7. Scans were tested in kind with v2.14.21 and v3.6.7. JSON and text logs both work.</p>
+<p>Metrics, log messages and settings were checked in the source code of Argo CD v2.12.3, v2.14.21, v3.4.19, v3.5.13 and v3.6.7. Scans were tested in kind with v2.14.21 and v3.6.7. JSON and text logs both work. The report has a warning when the version is older than v2.12 or newer than v3.6.</p>
 <p>Before v3.5, Argo CD only logs what triggered a refresh at <code class="nb">debug</code> level. Rules 1 and 3 still work at <code class="nb">info</code>, but cannot name the cause.</p>
 </section>
 <section id="limits" aria-labelledby="limits-title">
