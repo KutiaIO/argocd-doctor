@@ -1,0 +1,44 @@
+# Changelog
+
+Versions follow [Semantic Versioning](https://semver.org/). Before 1.0, a minor version can change commands, options and thresholds.
+
+## Unreleased
+
+- The Go module path is now `github.com/KutiaIO/argocd-doctor`.
+- Added install steps for the executables, this changelog, and the contributing and security guides.
+
+## v0.3.0 - 2026-12-23
+
+### Added
+
+- Rule 7, slow Git: finds repositories that take too long to fetch, and tells a slow server from a repository with too much data.
+- Rule 8, reconciliation too frequent: finds a periodic refresh that is too short for the number of Applications, and suggests an interval.
+- Rule 9, oversized Application: finds Applications that are slow to compare because of their number of resources.
+
+### Changed
+
+- Rule 6 no longer suggests more repo-servers when the wait is for Git.
+
+### Fixed
+
+- `compare` no longer reports a finding as resolved when the second scan had no data about its subject.
+
+## v0.2.0 - 2026-12-23
+
+### Added
+
+- `scan --inspect`: names the fields that keep changing (rule 1), and the disputed field and the program that writes it (rule 4). It first came out in v0.2.0-beta.1.
+- `scan --output json`, a versioned report for other programs.
+- `scan --fail-on`, which sets the exit code for CI.
+- `compare`, which shows what changed between two JSON reports.
+- Rule 6, capacity and high availability: finds which component limits Argo CD, and which change would help.
+
+## v0.1.0 - 2026-12-22
+
+First version.
+
+- `scan`, a read-only diagnosis with a report in the terminal and in Markdown.
+- Rules 1 to 5: noisy resource, monorepo without path filter, outlier Application, self-heal conflict and unbalanced shards.
+- Metrics from the Argo CD pods or from Prometheus, and controller logs in text or JSON.
+- `--anonymize`, to share a report without real names.
+- `mcp`, a local MCP server for AI clients.

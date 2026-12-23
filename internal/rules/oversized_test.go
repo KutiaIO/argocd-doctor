@@ -3,7 +3,7 @@ package rules
 import (
 	"testing"
 
-	"github.com/hmizael/argocd-doctor/internal/model"
+	"github.com/KutiaIO/argocd-doctor/internal/model"
 )
 
 // oversized makes the first Application large, with this time for each

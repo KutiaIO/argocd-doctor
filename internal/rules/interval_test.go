@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hmizael/argocd-doctor/internal/model"
+	"github.com/KutiaIO/argocd-doctor/internal/model"
 )
 
 // periodic gives every Application this much periodic work, on 40 processors.

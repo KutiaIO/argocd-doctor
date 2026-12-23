@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hmizael/argocd-doctor/internal/model"
+	"github.com/KutiaIO/argocd-doctor/internal/model"
 )
 
 // Messages of the application controller. Checked in v2.14.21, v3.4.19,

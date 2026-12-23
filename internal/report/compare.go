@@ -5,8 +5,8 @@ import (
 	"io"
 	"strings"
 
-	"github.com/hmizael/argocd-doctor/internal/compare"
-	"github.com/hmizael/argocd-doctor/internal/rules"
+	"github.com/KutiaIO/argocd-doctor/internal/compare"
+	"github.com/KutiaIO/argocd-doctor/internal/rules"
 )
 
 const timeFormat = "2006-01-02 15:04 MST"

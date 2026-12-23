@@ -1,4 +1,4 @@
-module github.com/hmizael/argocd-doctor
+module github.com/KutiaIO/argocd-doctor
 
 go 1.27.0
 
