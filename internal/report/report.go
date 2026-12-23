@@ -70,6 +70,9 @@ func Text(w io.Writer, r *scan.Report, color bool) error {
 	if r.LogWindow != "" {
 		p("Log window: %s", r.LogWindow)
 	}
+	if r.Inspected != "" {
+		p("Problem resources watched for %s", r.Inspected)
+	}
 	for _, warning := range r.Warnings {
 		p("%sWarning:%s %s", st.yellow, st.reset, clean(warning))
 	}
@@ -128,6 +131,9 @@ func Markdown(w io.Writer, r *scan.Report) error {
 	}
 	if r.LogWindow != "" {
 		p("- **Log window:** %s", r.LogWindow)
+	}
+	if r.Inspected != "" {
+		p("- **Problem resources watched for:** %s", r.Inspected)
 	}
 	if len(r.Warnings) > 0 {
 		p("\n## Warnings\n")

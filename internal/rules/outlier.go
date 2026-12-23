@@ -167,7 +167,11 @@ func outlierFinding(s *model.Snapshot, key string, app model.Application, a *mod
 		f.Risk = "See the finding of rule 4."
 	case frequent && count > 0:
 		f.Fix = fmt.Sprintf("Changes to %s trigger most reconciliations. Find the field that keeps changing and ignore it.", trigger)
-		f.YAML = ignoreUpdatesTemplate(trigger)
+		seen := observe(s, &noisyKind{gk: trigger})
+		if len(seen.fields) > 0 {
+			f.Fix = fmt.Sprintf("Changes to %s trigger most reconciliations. Ignore the fields that --inspect saw changing in this type. They may belong to another Application, so check them first.", trigger)
+		}
+		f.YAML = ignoreUpdatesYAML(trigger, seen.fields)
 		f.Risk = "Low to medium. A real change to an ignored field is only noticed at the next periodic refresh."
 	case frequent && !s.Logs.RefreshLogged:
 		f.Fix = "The logs do not say what triggers these reconciliations. Raise the log level for a while and scan again. Before v3.5, Argo CD only logs the cause at debug level."

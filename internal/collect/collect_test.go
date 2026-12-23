@@ -315,18 +315,19 @@ metadata:
   annotations: {argocd.argoproj.io/manifest-generate-paths: .;../base}
   ownerReferences: [{kind: ApplicationSet, name: teams}]
 spec:
+  destination: {server: https://b, namespace: x}
   sources:
     - {repoURL: https://git/a, path: x, helm: {valueFiles: [../v.yaml], parameters: [{name: password, value: hunter2}]}}
     - {repoURL: https://git/b, ref: values}
   syncPolicy: {automated: {selfHeal: true}}
 status:
-  resources: [{group: apps, kind: Deployment, name: a}, {group: apps, kind: Deployment, name: b}, {kind: Service, name: a}]
+  resources: [{group: apps, kind: Deployment, name: a, namespace: x}, {group: apps, kind: Deployment, name: b}, {kind: Service, name: a}]
   operationState:
     finishedAt: "2026-01-02T03:04:05Z"
     operation: {initiatedBy: {automated: true}, sync: {autoHealAttemptsCount: 4, resources: [{group: apps, kind: Deployment, name: a}]}}
 `)
 	if app.Key() != "team-a/web" || app.ApplicationSet != "teams" || len(app.Sources) != 2 || app.Sources[0].ValueFiles[0] != "../v.yaml" ||
-		len(app.Managed) != 2 || !app.SelfHeal || app.LastSync.HealAttempts != 4 || !app.LastSync.Automated || app.LastSync.FinishedAt.IsZero() || len(app.LastSync.Resources) != 1 {
+		len(app.Managed) != 2 || !app.SelfHeal || app.LastSync.HealAttempts != 4 || !app.LastSync.Automated || app.Server != "https://b" || app.LastSync.FinishedAt.IsZero() || len(app.LastSync.Resources) != 1 || app.LastSync.Resources[0].Namespace != "x" {
 		t.Errorf("got %+v", app)
 	}
 	if parse("spec: {source: {repoURL: r}, syncPolicy: {automated: {enabled: false, selfHeal: true}}}").SelfHeal {
@@ -342,7 +343,10 @@ func TestOptionsValidate(t *testing.T) {
 	if err := ok.Validate(); err != nil {
 		t.Error(err)
 	}
-	for _, bad := range []Options{{Since: time.Hour, Sample: time.Minute}, {Namespace: "a", Sample: time.Minute}, {Namespace: "a", Since: time.Hour}} {
+	for _, bad := range []Options{{Since: time.Hour, Sample: time.Minute}, {Namespace: "a", Sample: time.Minute}, {Namespace: "a", Since: time.Hour},
+		{Namespace: "a", Since: time.Hour, Sample: time.Minute, Inspect: time.Second},
+		{Namespace: "a", Since: time.Hour, Sample: time.Minute, InspectContexts: []string{"prod"}},
+	} {
 		if bad.Validate() == nil {
 			t.Errorf("accepted %+v", bad)
 		}

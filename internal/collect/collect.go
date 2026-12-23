@@ -50,6 +50,9 @@ type Options struct {
 	PrometheusTokenFile string
 	PrometheusSelector  string
 
+	Inspect         time.Duration // how long to watch problem resources, 0 to not do it
+	InspectContexts []string      // CLUSTER=CONTEXT, for clusters other than the one of Argo CD
+
 	Since    time.Duration // logs and Prometheus
 	Sample   time.Duration // time between the two readings of the endpoints
 	Progress func(string)
@@ -64,8 +67,11 @@ func (o Options) Validate() error {
 		return errors.New("--since must be at least 1m")
 	case o.PrometheusURL == "" && o.Sample < 5*time.Second:
 		return errors.New("--sample must be at least 5s")
+	case o.Inspect != 0 && o.Inspect < 5*time.Second:
+		return errors.New("--inspect-duration must be at least 5s")
 	}
-	return nil
+	_, err := o.inspectContexts()
+	return err
 }
 
 type collector struct {
@@ -78,19 +84,16 @@ type collector struct {
 	warnings []model.Warning
 }
 
-// Collect connects to the cluster and takes a snapshot.
-func Collect(ctx context.Context, opts Options) (*model.Snapshot, error) {
-	if err := opts.Validate(); err != nil {
-		return nil, err
-	}
+// connect loads one kubeconfig context. Every request of the returned
+// configuration goes through readOnlyTransport.
+func connect(kubeconfig, name string) (*rest.Config, string, error) {
 	rules := clientcmd.NewDefaultClientConfigLoadingRules()
-	rules.ExplicitPath = opts.Kubeconfig
-	loader := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(rules, &clientcmd.ConfigOverrides{CurrentContext: opts.Context})
+	rules.ExplicitPath = kubeconfig
+	loader := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(rules, &clientcmd.ConfigOverrides{CurrentContext: name})
 	cfg, err := loader.ClientConfig()
 	if err != nil {
-		return nil, fmt.Errorf("load kubeconfig: %w", err)
+		return nil, "", fmt.Errorf("load kubeconfig: %w", err)
 	}
-	name := opts.Context
 	if name == "" {
 		if raw, err := loader.RawConfig(); err == nil {
 			name = raw.CurrentContext
@@ -99,7 +102,19 @@ func Collect(ctx context.Context, opts Options) (*model.Snapshot, error) {
 	cfg.Wrap(func(next http.RoundTripper) http.RoundTripper { return readOnlyTransport{next} })
 	cfg.QPS, cfg.Burst = 20, 40
 	cfg.UserAgent = "argocd-doctor"
+	return cfg, name, nil
+}
 
+// Collect connects to the cluster and takes a snapshot. When opts.Inspect is
+// set, plan chooses what to watch from the data collected so far.
+func Collect(ctx context.Context, opts Options, plan func(*model.Snapshot) model.InspectPlan) (*model.Snapshot, error) {
+	if err := opts.Validate(); err != nil {
+		return nil, err
+	}
+	cfg, name, err := connect(opts.Kubeconfig, opts.Context)
+	if err != nil {
+		return nil, err
+	}
 	kube, err := kubernetes.NewForConfig(cfg)
 	if err != nil {
 		return nil, err
@@ -114,6 +129,12 @@ func Collect(ctx context.Context, opts Options) (*model.Snapshot, error) {
 		return nil, err
 	}
 	snap.Context = name
+	if opts.Inspect > 0 {
+		if err := c.inspect(ctx, cfg, snap, plan(snap)); err != nil {
+			return nil, err
+		}
+		snap.Warnings = c.warnings
+	}
 	return snap, nil
 }
 

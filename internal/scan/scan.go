@@ -23,6 +23,7 @@ type Report struct {
 	Controllers  int            `json:"controllerShards"`
 	EventWindow  string         `json:"eventWindow,omitempty" jsonschema:"period of the event rates"`
 	LogWindow    string         `json:"logWindow,omitempty" jsonschema:"period the controller logs really cover"`
+	Inspected    string         `json:"inspected,omitempty" jsonschema:"how long the problem resources were watched"`
 	Anonymized   bool           `json:"anonymized"`
 	Warnings     []string       `json:"warnings,omitempty" jsonschema:"data that could not be collected"`
 	Rules        []rules.Result `json:"rules"`
@@ -39,7 +40,7 @@ func (r *Report) Findings() int {
 
 // Run collects a snapshot and evaluates every rule.
 func Run(ctx context.Context, opts collect.Options, anonymized bool) (*Report, error) {
-	snap, err := collect.Collect(ctx, opts)
+	snap, err := collect.Collect(ctx, opts, rules.InspectPlan)
 	if err != nil {
 		return nil, err
 	}
@@ -61,6 +62,9 @@ func Evaluate(snap *model.Snapshot, anonymized bool) *Report {
 	}
 	if snap.Logs.Available {
 		r.LogWindow = snap.Logs.Span.Round(time.Second).String()
+	}
+	if snap.Inspection.Requested {
+		r.Inspected = snap.Inspection.Duration.String()
 	}
 	for _, w := range snap.Warnings {
 		text := w.Message

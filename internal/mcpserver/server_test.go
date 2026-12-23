@@ -84,14 +84,14 @@ func TestScan(t *testing.T) {
 	if data, _ := json.Marshal(res.StructuredContent); !strings.Contains(string(data), `"status":"ok"`) {
 		t.Errorf("structured content: %s", data)
 	}
-	scanWith(t, s, map[string]any{"since_minutes": 30, "sample_seconds": 10, "anonymize": true})
+	scanWith(t, s, map[string]any{"since_minutes": 30, "sample_seconds": 10, "inspect_seconds": 60, "anonymize": true})
 	want := []call{
 		{collect.Options{Context: "prod", Namespace: "argocd", Since: time.Hour, Sample: time.Minute}, false},
-		{collect.Options{Context: "prod", Namespace: "argocd", Since: 30 * time.Minute, Sample: 10 * time.Second}, true},
+		{collect.Options{Context: "prod", Namespace: "argocd", Since: 30 * time.Minute, Sample: 10 * time.Second, Inspect: time.Minute}, true},
 	}
 	for i, w := range want {
 		got := (*calls)[i]
-		if got.anonymize != w.anonymize || got.opts.Since != w.opts.Since || got.opts.Sample != w.opts.Sample || got.opts.Context != "prod" {
+		if got.anonymize != w.anonymize || got.opts.Since != w.opts.Since || got.opts.Sample != w.opts.Sample || got.opts.Inspect != w.opts.Inspect || got.opts.Context != "prod" {
 			t.Errorf("call %d: %+v", i, got)
 		}
 	}
@@ -109,6 +109,9 @@ func TestScanErrors(t *testing.T) {
 	s, calls := connect(t, false, errors.New("cluster unreachable"))
 	if res := scanWith(t, s, map[string]any{"sample_seconds": 1}); !res.IsError || len(*calls) != 0 {
 		t.Error("accepted an invalid sample")
+	}
+	if res := scanWith(t, s, map[string]any{"inspect_seconds": 1}); !res.IsError || len(*calls) != 0 {
+		t.Error("accepted an invalid inspection")
 	}
 	if res := scanWith(t, s, nil); !res.IsError || !strings.Contains(res.Content[0].(*mcp.TextContent).Text, "cluster unreachable") {
 		t.Errorf("got %+v", res)

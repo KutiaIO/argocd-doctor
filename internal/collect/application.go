@@ -25,12 +25,18 @@ type rawResource struct {
 	Group string `json:"group"`
 	Kind  string `json:"kind"`
 	Name  string `json:"name"`
+
+	Namespace string `json:"namespace"` // only in status.resources
 }
 
 // rawApplication lists the only fields that are read. Helm parameters and
 // inline values can hold credentials, so they are left out on purpose.
 type rawApplication struct {
 	Spec struct {
+		Destination struct {
+			Server string `json:"server"`
+			Name   string `json:"name"`
+		} `json:"destination"`
 		Source         *rawSource     `json:"source"`
 		Sources        []rawSource    `json:"sources"`
 		SourceHydrator map[string]any `json:"sourceHydrator"`
@@ -68,6 +74,8 @@ func parseApplication(u unstructured.Unstructured) (model.Application, error) {
 		Name:          u.GetName(),
 		GeneratePaths: u.GetAnnotations()[annotationGeneratePaths],
 		Hydrated:      raw.Spec.SourceHydrator != nil,
+		Server:        raw.Spec.Destination.Server,
+		Cluster:       raw.Spec.Destination.Name,
 	}
 	for _, o := range u.GetOwnerReferences() {
 		if o.Kind == "ApplicationSet" {
@@ -109,10 +117,21 @@ func parseApplication(u unstructured.Unstructured) (model.Application, error) {
 			app.LastSync.HealAttempts = int(s.AutoHealAttemptsCount)
 			for _, r := range s.Resources {
 				app.LastSync.Resources = append(app.LastSync.Resources, model.ResourceRef{
-					GroupKind: model.GroupKind{Group: r.Group, Kind: r.Kind}, Name: r.Name,
+					GroupKind: model.GroupKind{Group: r.Group, Kind: r.Kind}, Name: r.Name, Namespace: namespaceOf(r, raw.Status.Resources),
 				})
 			}
 		}
 	}
 	return app, nil
+}
+
+// namespaceOf completes a resource of a self-heal sync, which Argo CD records
+// without its namespace.
+func namespaceOf(r rawResource, managed []rawResource) string {
+	for _, m := range managed {
+		if m.Group == r.Group && m.Kind == r.Kind && m.Name == r.Name {
+			return m.Namespace
+		}
+	}
+	return ""
 }

@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/signal"
@@ -67,8 +68,23 @@ func addCollectFlags(cmd *cobra.Command, o *collect.Options) {
 	f.StringVar(&o.RepoServerSelector, "repo-server-selector", "app.kubernetes.io/name=argocd-repo-server", "label selector of the repo-server pods")
 }
 
+// inspectFlags are separate from collect.Options because the inspection is
+// turned on by a flag of its own.
+type inspectFlags struct {
+	on       bool
+	duration time.Duration
+}
+
+func (i *inspectFlags) add(cmd *cobra.Command, o *collect.Options, usage string) {
+	f := cmd.Flags()
+	f.BoolVar(&i.on, "inspect", false, usage)
+	f.DurationVar(&i.duration, "inspect-duration", time.Minute, "how long --inspect watches")
+	f.StringArrayVar(&o.InspectContexts, "inspect-context", nil, "CLUSTER=CONTEXT, the kubeconfig context for another cluster that Argo CD manages; can be repeated")
+}
+
 func newScanCommand() *cobra.Command {
 	var opts collect.Options
+	var inspect inspectFlags
 	var markdown string
 	var anonymize bool
 	cmd := &cobra.Command{
@@ -76,9 +92,15 @@ func newScanCommand() *cobra.Command {
 		Short: "Scan one Argo CD installation and report the problems",
 		Example: `  argocd-doctor scan --context prod
   argocd-doctor scan --context prod --markdown report.md --anonymize
+  argocd-doctor scan --context prod --inspect
   argocd-doctor scan --prometheus-url http://localhost:9090 --prometheus-selector 'cluster="prod"' --since 6h`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if inspect.on {
+				opts.Inspect = inspect.duration
+			} else if len(opts.InspectContexts) > 0 || cmd.Flags().Changed("inspect-duration") {
+				return errors.New("--inspect-context and --inspect-duration need --inspect")
+			}
 			opts.Progress = func(s string) { fmt.Fprintln(cmd.ErrOrStderr(), s+"...") }
 			r, err := scan.Run(cmd.Context(), opts, anonymize)
 			if err != nil {
@@ -102,6 +124,7 @@ func newScanCommand() *cobra.Command {
 		},
 	}
 	addCollectFlags(cmd, &opts)
+	inspect.add(cmd, &opts, "also watch the problem resources, to find which fields change and who changes them")
 	cmd.Flags().StringVar(&markdown, "markdown", "", "also write the full report to this Markdown file")
 	cmd.Flags().BoolVar(&anonymize, "anonymize", false, "replace the names of Applications, repositories and clusters")
 	return cmd
@@ -109,6 +132,7 @@ func newScanCommand() *cobra.Command {
 
 func newMCPCommand() *cobra.Command {
 	var opts collect.Options
+	var inspect inspectFlags
 	var anonymize bool
 	cmd := &cobra.Command{
 		Use:   "mcp",
@@ -117,6 +141,9 @@ func newMCPCommand() *cobra.Command {
 			"The findings go to the AI client. If it uses a cloud model, they also go to the provider of that model. Use --anonymize to hide names.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if inspect.on {
+				opts.Inspect = inspect.duration
+			}
 			if err := opts.Validate(); err != nil {
 				return err
 			}
@@ -128,6 +155,7 @@ func newMCPCommand() *cobra.Command {
 		},
 	}
 	addCollectFlags(cmd, &opts)
+	inspect.add(cmd, &opts, "inspect in every scan; without it, the client can still ask for it")
 	cmd.Flags().BoolVar(&anonymize, "anonymize", false, "always replace the names of Applications, repositories and clusters")
 	return cmd
 }
