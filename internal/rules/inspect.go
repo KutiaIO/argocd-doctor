@@ -30,7 +30,7 @@ func InspectPlan(s *model.Snapshot) model.InspectPlan {
 	}
 	haveLogs := reconcileUnavailable(s) == ""
 	for _, app := range s.Apps {
-		if !app.SelfHeal || !app.LastSync.Automated || app.LastSync.HealAttempts == 0 {
+		if !app.SelfHeal || !app.LastSync.Automated {
 			continue
 		}
 		if _, conflict := healFinding(s, app, haveLogs); !conflict {
@@ -240,9 +240,23 @@ func ignoreDifferencesYAML(resources []ignoredResource) string {
 
 // conflict is what --inspect found about the resources of one Application.
 type conflict struct {
-	evidence []string
-	ignored  []ignoredResource
-	scaled   bool // the only conflict is over the number of replicas
+	evidence  []string
+	ignored   []ignoredResource
+	scaled    bool              // the only conflict is over the number of replicas
+	rewritten bool              // the only differences are amounts written in another form
+	drifted   []ignoredResource // fields that differ although no other program wrote them
+}
+
+func fieldList(paths []model.FieldPath) string {
+	shown := make([]string, 0, maxShownFields)
+	for _, p := range paths[:min(len(paths), maxShownFields)] {
+		shown = append(shown, p.String())
+	}
+	text := strings.Join(shown, ", ")
+	if n := len(paths) - len(shown); n > 0 {
+		text += " and " + plural(n, "other field", "other fields")
+	}
+	return text
 }
 
 // conflicts looks for fields that Argo CD sets and another program changes.
@@ -274,11 +288,15 @@ func conflicts(s *model.Snapshot, app string) conflict {
 			writers[id][c.Writer.String()]++
 			scale[id] = scale[id] || c.Writer.Subresource == "scale"
 		}
-		ownDrift := 0
+		var ownDrift, sameAmount []model.FieldPath
 		for _, c := range r.Drifted {
+			if c.SameAmount {
+				sameAmount = append(sameAmount, c.Path)
+				continue
+			}
 			argo[c.Path.String()] = true
 			if c.Writer.ArgoCD() {
-				ownDrift++
+				ownDrift = append(ownDrift, c.Path)
 			} else {
 				note(c)
 			}
@@ -299,11 +317,18 @@ func conflicts(s *model.Snapshot, app string) conflict {
 		sort.Strings(ids)
 		switch {
 		case len(ids) > 0:
-		case ownDrift > 0:
-			out.evidence = append(out.evidence, fmt.Sprintf("%s differs from what Argo CD applied, but no other program wrote the difference. "+
-				"An admission webhook that changes the request of Argo CD can cause this, and so can a value that Kubernetes rewrites, such as 1000m of CPU.", name))
+		case len(ownDrift) > 0:
+			out.drifted = append(out.drifted, ignoredResource{r.Ref.GroupKind, ownDrift})
+			out.evidence = append(out.evidence, fmt.Sprintf("%s differs from what Argo CD applied in %s, but no other program wrote the difference. "+
+				"An admission webhook that changes the request of Argo CD can cause this, and so can a list in Git that repeats a name.", name, fieldList(ownDrift)))
+		case len(sameAmount) > 0:
+			out.rewritten = true
 		default:
 			out.evidence = append(out.evidence, fmt.Sprintf("No program changed a field that Argo CD sets in %s during the %s of inspection.", name, duration(s.Inspection.Duration)))
+		}
+		if len(sameAmount) > 0 {
+			out.evidence = append(out.evidence, fmt.Sprintf("%s has the same amount that Argo CD applied, written in another form, in %s. "+
+				"Argo CD sees both as equal in the types of Kubernetes, unless the manifest also has a field that the type does not have.", name, fieldList(sameAmount)))
 		}
 		for i, id := range ids {
 			if i < maxShownFields {

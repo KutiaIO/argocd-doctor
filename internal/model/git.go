@@ -17,6 +17,24 @@ func PinnedRevision(revision string) bool {
 	return commitSHA.MatchString(revision) || exactTag.MatchString(revision)
 }
 
+// RepoWithoutLogin removes the user and password from an HTTP address, because
+// either can be a token.
+func RepoWithoutLogin(repo string) string {
+	u, err := url.Parse(repo)
+	if err != nil {
+		// The address is not valid, so everything up to the last @ goes.
+		if scheme, rest, ok := strings.Cut(repo, "://"); ok && strings.HasPrefix(strings.ToLower(scheme), "http") {
+			return scheme + "://" + rest[strings.LastIndex(rest, "@")+1:]
+		}
+		return repo
+	}
+	if u.User == nil || (u.Scheme != "http" && u.Scheme != "https") {
+		return repo
+	}
+	u.User = nil
+	return u.String()
+}
+
 // NormalizeRepo makes the HTTPS and SSH addresses of a repository equal.
 func NormalizeRepo(repo string) string {
 	r := strings.ToLower(strings.TrimSpace(repo))

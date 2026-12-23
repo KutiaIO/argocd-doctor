@@ -13,8 +13,8 @@ import (
 	"github.com/KutiaIO/argocd-doctor/internal/model"
 )
 
-// Messages of the application controller. Checked in v2.14.21, v3.4.19,
-// v3.5.13 and v3.6.7 (controller/appcontroller.go and controller/state.go).
+// Messages of the application controller. Checked in v2.12.3, v2.14.21,
+// v3.4.19, v3.5.13 and v3.6.7 (controller/appcontroller.go and controller/state.go).
 const (
 	msgReconciled = "Reconciliation completed"
 	msgRefresh    = "Requesting app refresh caused by object update" // debug before v3.5
