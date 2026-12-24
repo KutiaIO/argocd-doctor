@@ -14,6 +14,7 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/watch"
 	"k8s.io/client-go/dynamic/fake"
 	clienttesting "k8s.io/client-go/testing"
 	"sigs.k8s.io/yaml"
@@ -238,11 +239,35 @@ spec: {containers: [{resources: {limits: `+live+`}}, {resources: {limits: {cpu: 
 	}{
 		{`{"cpu":"1000m"}`, `{cpu: "1"}`, true},
 		{`{"cpu":0.5}`, `{cpu: 500m}`, true},
+		{`{"cpu":3}`, `{cpu: "3"}`, true},
 		{`{"cpu":"1"}`, `{cpu: "2"}`, false},
 	} {
 		got := drift(workload(c.applied, c.live))
 		if len(got) != 1 || got[0].SameAmount != c.same {
 			t.Errorf("%s and %s: got %+v", c.applied, c.live, got)
 		}
+	}
+}
+
+// The API server only watches from recent versions, and a resource that did not
+// change for long has an old one.
+func TestInspectResourceThatChangedLongAgo(t *testing.T) {
+	c, cl, client := inspector(t, object(t, fight))
+	client.PrependReactor("list", "configmaps", func(clienttesting.Action) (bool, runtime.Object, error) {
+		list := &unstructured.UnstructuredList{Object: map[string]any{"apiVersion": "v1", "kind": "ConfigMapList"}, Items: []unstructured.Unstructured{*object(t, fight)}}
+		list.SetResourceVersion("900")
+		return true, list, nil
+	})
+	from := ""
+	client.PrependWatchReactor("configmaps", func(a clienttesting.Action) (bool, watch.Interface, error) {
+		from = a.(clienttesting.WatchActionImpl).ListOptions.ResourceVersion
+		if from != "900" {
+			return true, nil, apierrors.NewResourceExpired("too old resource version")
+		}
+		return true, watch.NewFake(), nil
+	})
+	got := c.inspectResource(context.Background(), cl, model.ResourceTarget{Ref: model.ResourceRef{GroupKind: model.GroupKind{Kind: "ConfigMap"}, Namespace: "demo", Name: "fight"}})
+	if got.Reason != "" || describe(got.Drifted) != ".data.v by curl applied" {
+		t.Errorf("watched from %q: %+v", from, got)
 	}
 }
