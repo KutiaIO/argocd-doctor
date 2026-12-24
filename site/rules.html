@@ -163,9 +163,9 @@ data:
 <p>Argo CD corrects a resource, something else changes it back, and it never ends.</p>
 <p>With self-heal on, a field that Git and another controller both set is corrected again and again. An autoscaler that changes <code class="nb">spec.replicas</code> is the classic case.</p>
 <dl class="when">
-<dt>Reports when</dt><dd>An Application has 3 or more repeated automated syncs to a revision that was already synced, at 4 per hour or more.</dd>
+<dt>Reports when</dt><dd>An Application has 3 or more repeated automated syncs to a revision that was already synced, at 4 per hour or more. When the logs are missing or too short, 5 or more recent self-heal attempts in the Application status give a finding of low severity, from v2.13 on.</dd>
 <dt>Needs</dt><dd>Applications, and controller logs at <code class="nb">info</code></dd>
-<dt>With <code>--inspect</code></dt><dd>Can also name the disputed field and the program that writes it.</dd>
+<dt>With <code>--inspect</code></dt><dd>Can also name the disputed field and the program that writes it. When no other program does, it names the likely cause, such as an admission webhook or an amount written in another form (<code class="nb">1000m</code> and <code class="nb">1</code>).</dd>
 </dl>
 <div class="finding">
 <p class="kind">Example finding, severity <span class="sev medium">medium</span></p>
@@ -204,7 +204,7 @@ spec:
 <p>One controller shard does most of the work while the others have room.</p>
 <p>Argo CD assigns whole clusters to shards. When a large cluster lands next to others, that shard falls behind. All shards are read, and the finding shows the load of each one.</p>
 <dl class="when">
-<dt>Reports when</dt><dd>The busiest shard does at least 1.5 times the average work, or has at least 1.5 times the average number of Applications.</dd>
+<dt>Reports when</dt><dd>The busiest shard does at least 1.5 times the average work, or has at least 1.5 times the average number of Applications. Small loads do not count: less than 5 seconds of reconciliation per minute, or fewer than 20 Applications in total.</dd>
 <dt>Needs</dt><dd>Controller metrics</dd>
 </dl>
 <div class="finding">

@@ -125,7 +125,7 @@ argocd-doctor scan --context prod --inspect
 After the normal scan, this watches the problem resources for one more minute (change it with `--inspect-duration`):
 
 - **Rule 1** compares versions of the noisy resources. It names the fields that change and the program that writes them, and fills in the YAML. A field that is part of an applied manifest is never suggested.
-- **Rule 4** compares each disputed resource with what Argo CD last applied. It names the disputed field and the program that writes it, such as `kube-controller-manager` through the `scale` subresource for an autoscaler.
+- **Rule 4** compares each disputed resource with what Argo CD last applied. It names the disputed field and the program that writes it, such as `kube-controller-manager` through the `scale` subresource for an autoscaler. When no other program wrote the difference, it names the field and the likely cause: an admission webhook, a list in Git that repeats a name, or a CPU or memory amount that the cluster stores in another form, such as `1` for `1000m`.
 
 The report has the names of fields and never their values. Secrets are not inspected.
 
@@ -220,7 +220,7 @@ Before v2.14, Argo CD does not ignore resource updates unless `resource.ignoreRe
 
 - Without `--inspect`, rule 1 knows which type is noisy but not which field changes. The YAML to ignore updates has a path for you to fill in.
 - Rule 2 estimates the impact. Argo CD has no metric for manifest generation by Application.
-- Without `--inspect`, rule 4 knows which resource is corrected, but not which field or who changes it. It blames an autoscaler only when the same Application contains one, and says that this is a likely cause.
+- Without `--inspect`, rule 4 knows which resource is corrected, but not which field differs or why. It blames an autoscaler only when the same Application contains one, and says that this is a likely cause.
 - `--inspect` only sees what happens while it watches. With server-side apply there is no record of what Argo CD applied, so rule 4 needs both programs to write during that time.
 - When an admission webhook changes a request, Kubernetes records the program that sent the request, not the webhook.
 - Rule 5 cannot see clusters that are assigned to a shard by hand, because that is stored in a Secret.

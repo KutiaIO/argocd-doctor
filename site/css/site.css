@@ -116,7 +116,9 @@ footer :focus-visible { outline-color: var(--sbar-fg); }
 .term .out { padding: 16px 20px 18px; }
 .term .out > div { padding-inline-start: calc(var(--n, 0) * 1ch); min-height: .7em; }
 .term .out > .li { padding-inline-start: calc(var(--n) * 1ch + 2ch); text-indent: -2ch; }
-.term .y { white-space: pre-wrap; color: var(--acc-fg); }
+.term .y { white-space: pre-wrap; }
+.term .y span:not(.g) { color: var(--acc-fg); }
+.term .d { color: var(--mu); }
 .term b { font-weight: 600; color: var(--tx); }
 .term .h { color: var(--err-fg); font-weight: 600; }
 .term .g { color: var(--ok-fg); }

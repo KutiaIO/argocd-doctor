@@ -115,7 +115,7 @@ chmod +x argocd-doctor
 <p>After the normal scan, this watches the problem resources for one more minute. Change it with <code class="nb">--inspect-duration</code>.</p>
 <ul>
 <li><strong>Noisy resource:</strong> names the fields that change and the program that writes them, and fills in the YAML. A field that is part of an applied manifest is never suggested.</li>
-<li><strong>Self-heal conflict:</strong> names the disputed field and the program that writes it, such as <code class="nb">kube-controller-manager</code> for an autoscaler.</li>
+<li><strong>Self-heal conflict:</strong> names the disputed field and the program that writes it, such as <code class="nb">kube-controller-manager</code> for an autoscaler. When no other program wrote the difference, it names the field and the likely cause: an admission webhook, a list in Git that repeats a name, or a CPU or memory amount that the cluster stores in another form, such as <code class="nb">1</code> for <code class="nb">1000m</code>.</li>
 </ul>
 <p>The report has the names of fields and never their values. The program name comes from <code class="nb">metadata.managedFields</code>, so it does not identify a person.</p>
 <p><code class="nb">--inspect</code> needs <code class="nb">get</code>, <code class="nb">list</code> and <code class="nb">watch</code> on the types it looks at. The built-in <code class="nb">view</code> ClusterRole covers most of them, without Secrets:</p>
@@ -174,11 +174,12 @@ argocd-doctor compare before.json after.json</code></pre></div>
 <h2 id="versions-title">Supported versions</h2>
 <p>Metrics, log messages and settings were checked in the source code of Argo CD v2.12.3, v2.14.21, v3.4.19, v3.5.13 and v3.6.7. Scans were tested in kind with v2.14.21 and v3.6.7. JSON and text logs both work. The report has a warning when the version is older than v2.12 or newer than v3.6.</p>
 <p>Before v3.5, Argo CD only logs what triggered a refresh at <code class="nb">debug</code> level. Rules 1 and 3 still work at <code class="nb">info</code>, but cannot name the cause.</p>
+<p>Before v2.14, Argo CD does not ignore resource updates unless <code>resource.ignoreResourceUpdatesEnabled</code> is on, so the YAML of rule 1 includes it. Before v2.13, rule 4 needs the controller logs, because the Application status does not count self-heal attempts.</p>
 </section>
 <section id="limits" aria-labelledby="limits-title">
 <h2 id="limits-title">Limits</h2>
 <ul>
-<li>Without <code class="nb">--inspect</code>, rule 1 knows which type is noisy but not which field changes, and rule 4 knows which resource is corrected but not who changes it.</li>
+<li>Without <code class="nb">--inspect</code>, rule 1 knows which type is noisy but not which field changes, and rule 4 knows which resource is corrected but not which field differs or why.</li>
 <li><code class="nb">--inspect</code> only sees what happens while it watches.</li>
 <li>Rule 2 estimates the impact, because Argo CD has no metric for manifest generation by Application.</li>
 <li>Rule 5 cannot see clusters that are assigned to a shard by hand, because that is stored in a Secret.</li>
