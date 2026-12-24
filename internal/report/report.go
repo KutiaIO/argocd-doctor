@@ -121,10 +121,16 @@ func Text(w io.Writer, r *scan.Report, color bool) error {
 
 // Markdown writes the full report.
 func Markdown(w io.Writer, r *scan.Report) error {
+	_, err := io.WriteString(w, "# Argo CD Doctor report\n\n"+markdownBody(r, escape, 0))
+	return err
+}
+
+// markdownBody writes everything below the title. The names go through escape,
+// and at most maxAffected objects are listed for each finding, or all when 0.
+func markdownBody(r *scan.Report, escape func(string) string, maxAffected int) string {
 	var b strings.Builder
 	p := func(format string, args ...any) { fmt.Fprintf(&b, format+"\n", args...) }
 
-	p("# Argo CD Doctor report\n")
 	p("- **Installation:** %s", escape(summary(r)))
 	p("- **Context:** %s, namespace %s", escape(r.Context), escape(r.Namespace))
 	p("- **Generated:** %s", r.GeneratedAt.Format("2006-01-02 15:04 MST"))
@@ -171,14 +177,17 @@ func Markdown(w io.Writer, r *scan.Report) error {
 			p("\n**Risk of the fix:** %s", escape(f.Risk))
 			if len(f.Affected) > 1 {
 				p("\n**Affected (%d)**\n", len(f.Affected))
-				for _, a := range f.Affected {
+				for i, a := range f.Affected {
+					if maxAffected > 0 && i == maxAffected {
+						p("- and %d more. The file written with --markdown lists them all.", len(f.Affected)-i)
+						break
+					}
 					p("- %s", escape(a))
 				}
 			}
 		}
 	}
-	_, err := io.WriteString(w, b.String())
-	return err
+	return b.String()
 }
 
 var markdownEscaper = strings.NewReplacer(

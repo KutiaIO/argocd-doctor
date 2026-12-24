@@ -9,6 +9,8 @@ import (
 	"os"
 	"os/signal"
 	"runtime/debug"
+	"slices"
+	"strings"
 	"syscall"
 	"time"
 
@@ -28,6 +30,9 @@ var version = "" // set with -ldflags "-X main.version=..."
 // errFindings makes the exit code 2, so that CI can tell a problem in Argo CD
 // from a scan that failed.
 var errFindings = errors.New("found problems at or above the --fail-on severity")
+
+const promptWarning = "Warning: this prompt has the names and addresses of your Applications, repositories and clusters. With a cloud AI, they go to its provider. " +
+	"Use --anonymize to replace them, but then the AI cannot match the findings to your files."
 
 func buildVersion() string {
 	if version != "" {
@@ -105,6 +110,7 @@ func newScanCommand() *cobra.Command {
   argocd-doctor scan --context prod --markdown report.md --anonymize
   argocd-doctor scan --context prod --inspect
   argocd-doctor scan --context prod --output json --fail-on high > report.json
+  argocd-doctor scan --context prod --inspect --output prompt > prompt.md
   argocd-doctor scan --prometheus-url http://localhost:9090 --prometheus-selector 'cluster="prod"' --since 6h`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -126,8 +132,16 @@ func newScanCommand() *cobra.Command {
 				return err
 			}
 			err = out.write(cmd.OutOrStdout(), r,
-				func(w io.Writer) error { return report.Text(w, r, useColor(os.Stdout)) },
+				func(w io.Writer) error {
+					if out.format == "prompt" {
+						return report.Prompt(w, r)
+					}
+					return report.Text(w, r, useColor(os.Stdout))
+				},
 				func(w io.Writer) error { return report.Markdown(w, r) })
+			if err == nil && out.format == "prompt" && !anonymize {
+				fmt.Fprintln(cmd.ErrOrStderr(), promptWarning)
+			}
 			if err != nil || failOn == "" {
 				return err
 			}
@@ -144,7 +158,8 @@ func newScanCommand() *cobra.Command {
 	}
 	addCollectFlags(cmd, &opts)
 	inspect.add(cmd, &opts, "also watch the problem resources, to find which fields change and who changes them")
-	out.add(cmd)
+	out.add(cmd, "text", "json", "prompt")
+	cmd.Flags().Lookup("output").Usage = "what to print: text, json, or prompt, which is a report to paste into an AI assistant"
 	cmd.Flags().StringVar(&failOn, "fail-on", "", "exit with code 2 when a finding is low, medium or high, or more severe; for CI")
 	cmd.Flags().BoolVar(&anonymize, "anonymize", false, "replace the names of Applications, repositories and clusters")
 	return cmd
@@ -152,18 +167,25 @@ func newScanCommand() *cobra.Command {
 
 // outputFlags choose how a result is written.
 type outputFlags struct {
+	formats  []string // the first is the default
 	format   string
 	markdown string
 }
 
-func (o *outputFlags) add(cmd *cobra.Command) {
-	cmd.Flags().StringVarP(&o.format, "output", "o", "text", "what to print: text or json")
+func (o *outputFlags) add(cmd *cobra.Command, formats ...string) {
+	o.formats = formats
+	cmd.Flags().StringVarP(&o.format, "output", "o", formats[0], "what to print: "+o.choices())
 	cmd.Flags().StringVar(&o.markdown, "markdown", "", "also write the full report to this Markdown file")
 }
 
+func (o *outputFlags) choices() string {
+	last := len(o.formats) - 1
+	return strings.Join(o.formats[:last], ", ") + " or " + o.formats[last]
+}
+
 func (o *outputFlags) validate() error {
-	if o.format != "text" && o.format != "json" {
-		return fmt.Errorf("--output must be text or json, not %q", o.format)
+	if !slices.Contains(o.formats, o.format) {
+		return fmt.Errorf("--output must be %s, not %q", o.choices(), o.format)
 	}
 	return nil
 }
@@ -221,7 +243,7 @@ func newCompareCommand() *cobra.Command {
 				func(w io.Writer) error { return report.CompareMarkdown(w, c) })
 		},
 	}
-	out.add(cmd)
+	out.add(cmd, "text", "json")
 	return cmd
 }
 

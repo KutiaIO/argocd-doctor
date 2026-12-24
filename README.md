@@ -106,6 +106,7 @@ This scans one installation, in the `argocd` namespace (change it with `-n`). It
 | `--markdown report.md` | Also write the full report to a file |
 | `--inspect` | Also find which fields change and who changes them (see below) |
 | `--output json` | Print the report as JSON |
+| `--output prompt` | Print the report as a prompt to paste into an AI assistant (see [below](#without-mcp)) |
 | `--fail-on high` | Exit with code 2 when a finding is this severe, or more: `low`, `medium` or `high` |
 | `--anonymize` | Replace the names of Applications, repositories, clusters, namespaces and paths |
 | `--since 6h` | Read more logs, and more Prometheus history (default `1h`) |
@@ -207,6 +208,18 @@ It has two tools: `scan`, which returns the same findings as the CLI, and `list_
 The server runs on your machine, but the findings go to the AI client. If the client uses a cloud model, the names of your Applications, repositories and clusters go to its provider. Add `--anonymize` to `args` if you do not want that.
 
 Some clients stop waiting after a minute. If that happens, add `"--sample", "20s"` to `args`.
+
+### Without MCP
+
+To use any AI assistant, save the result as a prompt and paste it, or attach the file. This needs a version newer than v0.1.0:
+
+```sh
+argocd-doctor scan --context prod --inspect --output prompt > prompt.md
+```
+
+The prompt has the report, what the scan cannot know, and a request: explain the likely cause, say what to check first, propose the fix as a change in Git, and apply nothing. It helps most with an AI that can read your Git repositories, because the cause is often in a chart or in its values. For a finding with many affected objects, it lists only the first 20.
+
+The tool itself does not call any AI. With a cloud model, what you paste goes to its provider, so read it first. `--anonymize` replaces the names, but then the AI cannot match the findings to your files.
 
 ## Supported versions
 
