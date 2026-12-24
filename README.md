@@ -7,9 +7,9 @@ Website: https://kutiaio.github.io/argocd-doctor/
 - **Read-only.** It only sends `GET` requests to Kubernetes and never applies anything.
 - **Never reads Secrets.** The client blocks those requests, and the [minimum permissions](docs/rbac.yaml) do not include them.
 - **Local.** No telemetry. It talks to your cluster and, if you ask, to your Prometheus.
-- **Works with AI clients.** The same binary is a local MCP server.
+- **Works with AI.** The same binary is a local MCP server, and it can print the report as a prompt to paste into any assistant.
 
-This is an early version (v0.1). The thresholds are heuristics, so check each finding before you act on it.
+This is an early version (v0.2). The thresholds are heuristics, so check each finding before you act on it.
 
 ## What it checks
 
@@ -211,7 +211,7 @@ Some clients stop waiting after a minute. If that happens, add `"--sample", "20s
 
 ### Without MCP
 
-To use any AI assistant, save the result as a prompt and paste it, or attach the file. This needs a version newer than v0.1.0:
+To use any AI assistant, save the result as a prompt and paste it, or attach the file:
 
 ```sh
 argocd-doctor scan --context prod --inspect --output prompt > prompt.md

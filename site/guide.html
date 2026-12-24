@@ -88,6 +88,7 @@ chmod +x argocd-doctor
 <tr><th scope="row"><code class="nb">--markdown report.md</code></th><td>Also write the full report to a file</td></tr>
 <tr><th scope="row"><code class="nb">--inspect</code></th><td>Also find <a href="#inspect">which fields change and who changes them</a></td></tr>
 <tr><th scope="row"><code class="nb">--output json</code></th><td>Print the report as JSON</td></tr>
+<tr><th scope="row"><code class="nb">--output prompt</code></th><td>Print the report as <a href="#prompt">a prompt to paste into an AI assistant</a></td></tr>
 <tr><th scope="row"><code class="nb">--fail-on high</code></th><td>Exit with code 2 when a finding is this severe, or more: <code class="nb">low</code>, <code class="nb">medium</code> or <code class="nb">high</code></td></tr>
 <tr><th scope="row"><code class="nb">--anonymize</code></th><td>Replace the names of Applications, repositories, clusters, namespaces and paths</td></tr>
 <tr><th scope="row"><code class="nb">--since 6h</code></th><td>Read more logs, and more Prometheus history. The default is <code class="nb">1h</code></td></tr>
@@ -169,6 +170,11 @@ argocd-doctor compare before.json after.json</code></pre></div>
 <p>It has two tools: <code class="nb">scan</code>, which returns the same findings as the command line, and <code class="nb">list_rules</code>. The flags choose the installation, and the AI cannot change them.</p>
 <p><strong>The findings go to the AI client.</strong> If it uses a cloud model, the names of your Applications, repositories and clusters go to its provider. Add <code class="nb">--anonymize</code> to <code class="nb">args</code> if you do not want that.</p>
 <p>Some clients stop waiting after a minute. If that happens, add <code class="nb">"--sample", "20s"</code> to <code class="nb">args</code>.</p>
+<h3 id="prompt">Without MCP</h3>
+<p>To use any AI assistant, save the result as a prompt and paste it, or attach the file:</p>
+<div class="code"><pre tabindex="0"><code>argocd-doctor scan --context prod --inspect --output prompt &gt; prompt.md</code></pre></div>
+<p>The prompt has the report, what the scan cannot know, and a request to explain the likely cause and propose a fix in Git, without applying anything. It helps most with an AI that can read your Git repositories.</p>
+<p>The tool itself does not call any AI. With a cloud model, what you paste goes to its provider, so read it first. <code class="nb">--anonymize</code> replaces the names, but then the AI cannot match the findings to your files.</p>
 </section>
 <section id="versions" aria-labelledby="versions-title">
 <h2 id="versions-title">Supported versions</h2>
