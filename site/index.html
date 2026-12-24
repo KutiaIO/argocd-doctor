@@ -62,9 +62,11 @@
 <div style="--n:4"><b>Impact:</b> Applications wait about 14.2 s in this queue before Argo CD starts to work on them.</div>
 <div style="--n:4"><b>Fix:</b> Give the controller more processors. For 1000 Applications, the Argo CD documentation uses 50 to compare and 25 to sync.</div>
 <div style="--n:4"><b>Suggested YAML:</b></div>
-<div class="y" style="--n:6"># argocd-cmd-params-cm. Restart the application controller to apply it.</div>
-<div class="y" style="--n:6">data:</div>
-<div class="y" style="--n:6">  controller.status.processors: "40"</div>
+<div class="d">```yaml</div>
+<div class="d"># argocd-cmd-params-cm. Restart the application controller to apply it.</div>
+<div class="y"><span>data</span>:</div>
+<div class="y">  <span>controller.status.processors</span>: <span class="g">"40"</span></div>
+<div class="d">```</div>
 <div style="--n:4"><b>Risk:</b> Low to medium. More processors use more CPU and memory, and send more requests to the repo-server and to the Kubernetes API.</div>
 <div></div>
 <div><b>Rule 7: Slow Git</b>  <span class="g">no problem found</span></div>
