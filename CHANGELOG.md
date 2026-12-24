@@ -2,6 +2,10 @@
 
 Versions follow [Semantic Versioning](https://semver.org/). Before 1.0, a minor version can change commands, options and thresholds.
 
+## Unreleased
+
+- `scan --output prompt`, which prints the report as a prompt to paste into an AI assistant. It says what the scan cannot know, and asks the AI to look for the cause and to apply nothing.
+
 ## v0.1.0 - 2026-12-23
 
 First version.
