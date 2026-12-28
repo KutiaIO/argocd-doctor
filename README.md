@@ -2,7 +2,7 @@
 
 Find out why an Argo CD installation is slow. `argocd-doctor` measures it, shows the evidence, and suggests a fix with its risk.
 
-Website: https://kutiaio.github.io/argocd-doctor/
+Website: https://kutia.io/en/argocd-doctor/
 
 - **Read-only.** It only sends `GET` requests to Kubernetes and never applies anything.
 - **Never reads Secrets.** The client blocks those requests, and the [minimum permissions](docs/rbac.yaml) do not include them.

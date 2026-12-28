@@ -1,5 +1,6 @@
-# Publishes the site/ folder to https://kutiaio.github.io/argocd-doctor/.
-# The pages are plain HTML, so there is no build step.
+# The website is at https://kutia.io/argocd-doctor/, in six languages, in the repository of the Kutia website.
+# This publishes the site/ folder, which only redirects the old addresses
+# (https://kutiaio.github.io/argocd-doctor/) to it.
 name: Publish site
 
 on:
